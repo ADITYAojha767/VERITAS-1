@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/veritas-logo.png" alt="VERITAS — Voice Examination & Real-time Integrity Tracking" width="100%">
+  <img src="docs/Gemini_Generated_Image_96a8583525f49e14.png" alt="VERITAS — Voice Examination & Real-time Integrity Tracking" width="100%">
 </p>
 
 # VERITAS — Voice Examination & Real-time Integrity Tracking for Audio Spoofing
