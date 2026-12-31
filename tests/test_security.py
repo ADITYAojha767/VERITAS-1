@@ -161,6 +161,7 @@ class TestSecurityUnit(unittest.TestCase):
                 "..\\outside.wav",
                 "%2e%2e%2foutside.wav",
                 "nested/ok.wav",
+                "nested\\ok.wav",
                 "C:\\Windows\\System32\\cmd.exe",
                 "/etc/passwd",
                 "ok.wav\x00.txt",
