@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="docs/assets/veritas-logo.png" alt="VERITAS — Voice Examination & Real-time Integrity Tracking" width="100%">
+</p>
+
+
 # VERITAS — Voice Examination & Real-time Integrity Tracking for Audio Spoofing
 
 **A CPU-first, multi-layer voice authenticity prototype for identifying synthetic speech and reducing the risk of voice-cloning and live-audio social-engineering attacks.**
