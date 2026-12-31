@@ -176,16 +176,17 @@ def resolve_sandboxed_path(
         if part in {"", ".", ".."} or part.lower() in FORBIDDEN_DIR_NAMES or part.lower().startswith("training_"):
             raise PathSecurityError("Access to restricted path segment denied.")
 
-    candidate = base_resolved / rel_path
+    normalized_rel = os.path.normpath(decoded)
+    joined_path = os.path.join(str(base_resolved), normalized_rel)
+    resolved_target = Path(joined_path).resolve(strict=False)
 
     # Reject symlinks anywhere along the target chain within base_dir
     probe = base_resolved
-    for part in rel_path.parts:
+    for part in Path(normalized_rel).parts:
         probe = probe / part
         if probe.is_symlink():
             raise PathSecurityError("Symbolic links outside sandbox are not permitted.")
 
-    resolved_target = candidate.resolve(strict=False)
     if not resolved_target.is_relative_to(base_resolved):
         raise PathSecurityError("Resolved target escapes sandbox directory.")
 
