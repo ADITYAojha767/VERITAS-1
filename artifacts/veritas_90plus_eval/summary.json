@@ -242,7 +242,7 @@
     ]
   },
   "verification": {
-    "pytest_passed": 43,
+    "pytest_passed": 46,
     "pytest_failed": 0,
     "pytest_skipped": 0,
     "pytest_subtests_passed": 33,
@@ -251,6 +251,93 @@
       "frontend/report.js": "passed"
     },
     "command": "NO_PROXY=127.0.0.1,localhost .\\.venv\\Scripts\\python.exe -m pytest -v -p no:cacheprovider"
+  },
+  "stage3_benchmark": {
+    "seed": 42,
+    "threads": 1,
+    "use_ffmpeg": true,
+    "production_artifacts_preserved": true,
+    "finetune": {
+      "best_epoch": 2,
+      "train_replay_windows": 4000,
+      "train_augmented_windows": 1185,
+      "train_total_windows": 5185,
+      "train_speaker_groups": 34,
+      "val_speaker_groups": 12,
+      "test_speaker_groups": 8,
+      "train_conditions": ["clean", "telephony", "reverb_rt60_400ms", "mp3_32k", "transcode_chain_multi"],
+      "calibrated_temp_combined": 1.5764,
+      "calibrated_threshold_combined": 0.803892,
+      "val_clean_acc_at_calibrated": 0.8865,
+      "val_clean_auc": 0.956474,
+      "val_clean_eer": 0.115,
+      "val_aug_acc_at_calibrated": 0.949013,
+      "val_aug_auc": 0.98055,
+      "val_aug_eer": 0.071615
+    },
+    "held_out_2000_clips": {
+      "n_items": 2000,
+      "n_windows": 3523,
+      "baseline_fp32_acc": 0.8815,
+      "baseline_int8_acc": 0.881,
+      "baseline_int8_wilson_95": [0.866074, 0.894465],
+      "baseline_int8_auc": 0.953754,
+      "baseline_fp32_int8_agreement": 0.9995,
+      "baseline_fp32_int8_mcnemar_p": 1.0,
+      "finetuned_fp32_acc": 0.907,
+      "finetuned_int8_acc": 0.906,
+      "finetuned_int8_wilson_95": [0.892421, 0.918023],
+      "finetuned_int8_auc": 0.966141,
+      "finetuned_int8_eer": 0.094,
+      "finetuned_fp32_int8_agreement": 0.999,
+      "finetuned_fp32_int8_mcnemar_p": 0.5,
+      "mcnemar_baseline_vs_finetuned_int8_p": 0.000239
+    },
+    "held_out_raw_unseen_codec_540": {
+      "n_items": 540,
+      "n_source_clips": 23,
+      "n_source_groups": 8,
+      "conditions": ["aac_48k", "ogg_vorbis_64k", "opus_24k", "packet_loss_10pct", "enhance_deepfilternet3_sim"],
+      "baseline_fp32_acc": 0.914815,
+      "baseline_int8_acc": 0.916667,
+      "baseline_fp32_int8_agreement": 0.998148,
+      "baseline_fp32_int8_mcnemar_p": 1.0,
+      "finetuned_fp32_acc": 0.933333,
+      "finetuned_int8_acc": 0.933333,
+      "finetuned_int8_wilson_95": [0.909086, 0.951459],
+      "finetuned_int8_auc": 0.984308,
+      "finetuned_fp32_int8_agreement": 1.0,
+      "finetuned_fp32_int8_mcnemar_p": 1.0,
+      "mcnemar_baseline_vs_finetuned_int8_p": 0.175465
+    },
+    "held_out_raw_full_8cond_864": {
+      "n_items": 864,
+      "n_source_clips": 23,
+      "n_source_groups": 8,
+      "baseline_fp32_acc": 0.90625,
+      "baseline_int8_acc": 0.907407,
+      "finetuned_fp32_acc": 0.940972,
+      "finetuned_int8_acc": 0.939815,
+      "finetuned_int8_wilson_95": [0.921925, 0.95381],
+      "finetuned_int8_auc": 0.983232,
+      "finetuned_int8_eer": 0.054601,
+      "finetuned_fp32_int8_agreement": 0.998843,
+      "finetuned_fp32_int8_mcnemar_p": 1.0,
+      "mcnemar_baseline_vs_finetuned_int8_p": 0.000394,
+      "per_condition_int8": {
+        "telephony": {"baseline": 0.907407, "finetuned": 0.953704, "mcnemar_p": 0.125},
+        "reverb_rt60_400ms": {"baseline": 0.898148, "finetuned": 0.953704, "mcnemar_p": 0.070312},
+        "transcode_chain_multi": {"baseline": 0.87037, "finetuned": 0.944444, "mcnemar_p": 0.021484}
+      }
+    },
+    "layer3_telemetry": {
+      "endpoint": "/api/challenge/stats",
+      "faster_whisper_installed": false,
+      "openai_whisper_installed": false,
+      "fallback_rate_measured": 1.0,
+      "asr_rate_measured": 0.0,
+      "note": "ChallengeManager and /api/challenge/stats log fallback vs. ASR rates separately; faster_whisper path unit-tested via simulated model."
+    }
   },
   "caveats": {
     "provenance_integrity_only": "Optional Ed25519 + Reed-Solomon provenance signatures prove transport/byte integrity and signer accountability ONLY; they do NOT prove semantic truthfulness, liveness, or immunity to neural resynthesis, voice conversion, or acoustic recapture.",

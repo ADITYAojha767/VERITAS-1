@@ -433,10 +433,16 @@ def create_app(
                 "tandem_consecutive_windows": TANDEM_CONSECUTIVE_WINDOWS,
                 "silence_rms_threshold": detector.silence_rms_threshold,
                 "active_challenges": challenge_manager.active_count,
+                "layer3": challenge_manager.get_telemetry(),
                 "pattern_memory_active": memory_store.stats(recent_limit=0)["active_patterns"],
             },
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.get("/api/challenge/stats")
+    def get_challenge_stats() -> dict[str, Any]:
+        """Return separate Layer 3 ASR vs. acoustic-cadence fallback rates."""
+        return challenge_manager.get_telemetry()
 
     @app.api_route("/", methods=["GET", "HEAD"])
     def serve_dashboard() -> FileResponse:

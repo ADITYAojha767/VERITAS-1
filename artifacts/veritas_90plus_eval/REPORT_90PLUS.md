@@ -15,7 +15,7 @@
 | **Explainability Engine** | `onnx_occlusion_saliency` (`artifact_mode = onnx_int8_native`, zero `.pt` runtime dependency) |
 | **Layer 3 Status** | `acoustic_cadence_fallback` (`faster_whisper_installed = false`, `openai_whisper_installed = false`, `fallback_active = true`) |
 | **Windows Sandbox Loopback** | `NO_PROXY=127.0.0.1,localhost` |
-| **Verification Gate** | `43 passed, 0 failed, 0 skipped` (`33 subtests passed` in `126.89s`); `node --check frontend/app.js` & `frontend/report.js` passed |
+| **Verification Gate** | `46 passed, 0 failed, 0 skipped` (`33 subtests passed`); `node --check frontend/app.js` & `frontend/report.js` passed |
 
 ---
 
@@ -76,19 +76,62 @@ Each row below summarizes `n = 13` clips (`1,620` total windows, `1,612` active,
 
 ---
 
-## 5. Grounded Readiness Scorecard & Remaining Blockers to a True 90+ Score
+## 5. Stage 3 — Replay + Augmentation Fine-Tuning, Calibration & `n >= 500` Benchmarks
+
+Measured via [`scripts/run_stage3_eval.py`](file:///c:/Users/dell/OneDrive/WORK/Documents/VERITAS/veritas-voice-auth/scripts/run_stage3_eval.py) (`--seed 42 --threads 1 --epochs 4`, live `ffmpeg` 9.1, same hardware; raw tabular export in [`stage3_metrics.csv`](file:///c:/Users/dell/OneDrive/WORK/Documents/VERITAS/veritas-voice-auth/artifacts/veritas_90plus_eval/stage3_metrics.csv)). Production `ml/artifacts/veritas_model_int8.onnx` (`T = 0.9399`, `thr = 0.511558`) is kept intact while comparing **Baseline** vs. **Stage 3 Fine-Tuned** side-by-side.
+
+### 5.1 Fine-Tuning & Validation Threshold Calibration (`val` Split Only)
+
+- **Speaker & Codec Disjointness:** `train` (`34` raw groups) / `val` (`12` raw groups) / `test` (`8` raw groups) have zero speaker overlap (`speaker_disjoint = true`, `codec_disjoint = true`).
+- **Training Mix:** `4,000` balanced replay windows from `feature_cache/train_w1_cw6_a25_s42_n12000_e41714a594.npz` + `1,185` augmented windows from `prepared_dataset/cleaned/train` across `clean`, `telephony`, `reverb_rt60_400ms`, `mp3_32k`, and `transcode_chain_multi` (`5,185` total windows; best epoch `2/4`: `val_clean_eer = 11.50%`, `val_clean_auc = 0.956474`, `val_aug_eer = 7.16%`, `val_aug_auc = 0.98055`).
+- **Threshold / Temperature Calibration Shift:** Fine-tuning shifted logit calibration to `T = 1.5764` (`val_combined_temp`) and combined EER threshold `0.803892`:
+  - At legacy threshold `0.511558` (with `T = 1.5764`): `val_clean` acc `0.777` (FPR `0.433`, FNR `0.013`); `val_aug` (`n = 608`) acc `0.875` (FPR `0.152083`, FNR `0.023438`).
+  - At calibrated EER threshold `0.803892`: `val_clean` acc **`0.8865`** (FPR `0.127`, FNR `0.100`); `val_aug` acc **`0.949013`** (FPR `0.039583`, FNR `0.09375`).
+
+### 5.2 Held-Out `n >= 500` FP32 vs. INT8 ONNX Benchmarks (Same Hardware, `threads = 1`, `seed = 42`)
+
+| Benchmark | Model Variant | Precision | n (Unit) | Acc | Wilson 95% CI | Clopper–Pearson 95% CI | ROC-AUC | EER | FP32/INT8 Agree (McNemar p) | Lat (ms/win) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`n = 2,000` Clips** (`ASVspoof2021 LA` + `local_calls` + `EdgeTTS`) | Baseline | FP32 | `2000 (clip)` | `0.8815` | `[0.8666, 0.8949]` | `[0.8665, 0.8953]` | `0.953735` | `0.119` | `1999/2000 = 0.9995` (`p = 1.0`) | `7.3824` |
+| **`n = 2,000` Clips** | Baseline | INT8 | `2000 (clip)` | `0.8810` | `[0.8661, 0.8945]` | `[0.8660, 0.8949]` | `0.953754` | `0.119` | `1999/2000 = 0.9995` (`p = 1.0`) | `7.8624` |
+| **`n = 2,000` Clips** | **Stage 3 FT** | FP32 | `2000 (clip)` | **`0.9070`** | `[0.8935, 0.9190]` | `[0.8934, 0.9194]` | **`0.966134`** | **`0.094`** | `1998/2000 = 0.9990` (`p = 0.5`) | `7.8178` |
+| **`n = 2,000` Clips** | **Stage 3 FT** | INT8 | `2000 (clip)` | **`0.9060`** | `[0.8924, 0.9180]` | `[0.8924, 0.9184]` | **`0.966141`** | **`0.094`** | `1998/2000 = 0.9990` (`p = 0.5`) | `8.2340` |
+| **Unseen Codecs** (`5 conds`, `8` test groups)* | Baseline | INT8 | `540 (win)` | `0.9167` | `[0.8903, 0.9371]` | `[0.8901, 0.9386]` | `0.970731` | `0.0817` | `539/540 = 0.9981` (`p = 1.0`) | `7.6303` |
+| **Unseen Codecs** (`5 conds`, `8` test groups)* | **Stage 3 FT** | INT8 | `540 (win)` | **`0.9333`** | `[0.9091, 0.9515]` | `[0.9089, 0.9529]` | **`0.984308`** | **`0.0591`** | **`540/540 = 1.000`** (`p = 1.0`) | `7.5382` |
+| **Full 8-Cond Raw** (`8` test groups)* | Baseline | INT8 | `864 (win)` | `0.9074` | `[0.8862, 0.9250]` | `[0.8861, 0.9259]` | `0.963428` | `0.0951` | `863/864 = 0.9988` (`p = 1.0`) | `7.2433` |
+| **Full 8-Cond Raw** (`8` test groups)* | **Stage 3 FT** | INT8 | `864 (win)` | **`0.9398`** | `[0.9219, 0.9538]` | `[0.9218, 0.9547]` | **`0.983232`** | **`0.0546`** | `863/864 = 0.9988` (`p = 1.0`) | `7.5931` |
+
+*\*Cluster disclosure: The `540` unseen-codec and `864` full 8-condition raw 2.0s active segments originate from `23` strictly held-out test clips across `8` unique groups (`prepared_dataset/cleaned/test`), complementing the `n = 2,000` independent utterance benchmark.*
+
+- **Paired McNemar Improvement (Baseline INT8 vs. Stage 3 Fine-Tuned INT8):**
+  - On `n = 2,000` clips: `b_only = 115` vs `a_only = 65` (`discordant = 180`, **`exact_p_value = 0.000239`**, statistically significant improvement).
+  - On `n = 540` unseen codecs: `b_only = 22` vs `a_only = 13` (`p = 0.175465`).
+  - On `n = 864` 8-condition raw segments: `b_only = 44` vs `a_only = 16` (**`exact_p_value = 0.000394`**, statistically significant improvement).
+- **Per-Condition Raw INT8 Gain (`n = 108` segments each):**
+  - `telephony`: `0.9074 -> 0.9537` (`p = 0.125`)
+  - `reverb_rt60_400ms`: `0.8981 -> 0.9537` (`p = 0.070312`)
+  - `transcode_chain_multi`: `0.8704 -> 0.9444` (**`p = 0.021484`**, statistically significant)
+  - Unseen conditions: `aac_48k` (`0.8889 -> 0.9074`), `ogg_vorbis_64k` (`0.9167 -> 0.9352`), `opus_24k` (`0.8796 -> 0.9259`), `packet_loss_10pct` (`0.9537 -> 0.9537`), `enhance_deepfilternet3_sim` (`0.9444 -> 0.9444`).
+
+### 5.3 Layer 3 ASR vs. Fallback Rate Telemetry
+
+- `ChallengeManager` (`ml/challenge.py`) and `GET /api/challenge/stats` + `GET /api/status` now log separate invocation/verification counters (`asr_attempted`, `asr_verified`, `asr_rate`, `asr_verified_rate`, `fallback_attempted`, `fallback_verified`, `fallback_rate`, `fallback_verified_rate`, `by_backend`).
+- Local runtime: `faster_whisper_installed = false`, `openai_whisper_installed = false`, measured `fallback_rate = 1.0`, `asr_rate = 0.0`. Unit tests in [`test_stage3_benchmark.py`](file:///c:/Users/dell/OneDrive/WORK/Documents/VERITAS/veritas-voice-auth/tests/test_stage3_benchmark.py) verify both `acoustic_cadence_fallback` and `faster_whisper` code paths separately.
+
+---
+
+## 6. Grounded Readiness Scorecard & Remaining Blockers to a True 90+ Score
 
 | Readiness Dimension | Current Measured Status | Target for True 90+ | Gap / Blocker |
 | :--- | :--- | :--- | :--- |
-| **Engineering, Runtime & Security Hardening** | **Ready** (`43/43` pytest pass; WebSocket backpressure/chunk caps, bounded ring buffers, deterministic TTL cleanup, path traversal/upload guards) | Zero regressions under load & hardened API boundaries | Keep CI running with `NO_PROXY=127.0.0.1,localhost` on Windows sandboxes |
-| **ONNX Runtime & Explainability Parity** | **Ready** (`1.000` FP32/INT8 agreement across `13` & `26` pairs; `max_diff = 0.0007`; zero `.pt` dependencies in `ml/explain.py`) | Strict parity without PyTorch runtime | Maintain `num_threads=1` for deterministic benchmarks |
-| **Offline Provenance & Caveat Framing** | **Ready** (RFC 8032 Ed25519 + Reed–Solomon transport repair + negative controls + UI/PDF disclaimers) | Signed integrity attestation + strict framing | External `cryptography`/`nacl` libs optional; current pure-Python path verified |
-| **Codec Generalization (Single-Hop)** | **Partial** (`13/13` retention / `84.6%` acc on `mp3`, `aac`, `ogg`, `opus`) | `≥ 90%` accuracy on held-out multi-speaker codec sets | Sample size `n = 13` (Wilson CI spans `57.8%–95.7%`), and two procedural test clips misclassify |
-| **Telephony, 8 kHz, Reverb, DNS64-sim & Multi-Gen** | **Below 90+ Target** (`61.5%–69.2%` accuracy on `resample_8k_to_16k`, `reverb_rt60_400ms`, `telephony`, `enhance_dns64_sim`, `transcode_chain_multi`) | `≥ 90%` accuracy with narrow 95% CIs (`n ≥ 500`) | Model/calibration sensitivity to narrowband attenuation, room RT60 `400 ms`, high-frequency denoiser stripping, and two-hop compression (`mp3 -> opus`) |
-| **Layer 3 Active Semantic Verification** | **Fallback Only** (`acoustic_cadence_fallback`) | Live local Whisper ASR (`faster-whisper` or `openai-whisper`) | Neither Whisper package is installed in `.venv` |
+| **Engineering, Runtime & Security Hardening** | **Ready** (`46/46` pytest pass; WebSocket backpressure/chunk caps, bounded ring buffers, deterministic TTL cleanup, `/api/challenge/stats` telemetry) | Zero regressions under load & hardened API boundaries | Run with `NO_PROXY=127.0.0.1,localhost` in proxied Windows sandboxes |
+| **ONNX Runtime & Explainability Parity** | **Ready** (`99.90%–100.0%` FP32/INT8 agreement across `2000`, `540`, `864`, `26`, `13` pairs; zero `.pt` dependencies in `ml/explain.py`) | Strict parity without PyTorch runtime | Maintain `num_threads=1` for deterministic benchmarks |
+| **Offline Provenance & Caveat Framing** | **Ready** (RFC 8032 Ed25519 + Reed–Solomon transport repair + negative controls + UI/PDF disclaimers) | Signed integrity attestation + strict framing | Pure-Python path verified; external `cryptography`/`nacl` optional |
+| **Held-Out Utterances (`n = 2,000`) & Degraded Raw (`n = 540 / 864`)** | **Stage 3 FT achieves 90.60% (`n=2000`), 93.33% (`n=540`), 93.98% (`n=864`)** | Deployed weights exceeding 90% with matching calibration | Candidate uses shifted calibration (`T = 1.5764`, `thr = 0.803892`); production `ml/artifacts/` remains on baseline (`T = 0.9399`, `thr = 0.511558`, `88.10%` on `n = 2000`) until re-calibration rollout |
+| **Layer 3 Active Semantic Verification** | **Telemetry Ready / Fallback Active** (`fallback_rate = 1.0`, `asr_rate = 0.0`) | Live local Whisper ASR (`faster-whisper`) | Install `faster-whisper` + cached Whisper model weights (`tiny.en`) |
 
-### Exact Remaining Blockers Before Claiming a True 90+ Detection Score
-1. **Small & Imbalanced Local Evaluation Set (`n = 13`):** The repository `samples/` directory holds only `1` genuine sample (`sample_human_like.wav`), `10` EdgeTTS neural spoof clips, and `2` synthetic fixture clips (`sample_synthetic_like.wav`, `synthetic_test.wav`). Wilson 95% CIs (`[0.578, 0.957]`) are far too wide to substantiate a 90+ generalization claim without running a speaker-disjoint & codec-disjoint benchmark of `n ≥ 500+` real vs. multi-vocoder clips (e.g., ASVspoof2021 DF/LA + external genuine speech).
-2. **Severe Degradation Under Narrowband, Reverberation, Denoising & Multi-Hop Transcoding:** Accuracy falls to `0.615` on `resample_8k_to_16k` and `reverb_rt60_400ms`, and `0.692` on `telephony`, `enhance_dns64_sim`, and `transcode_chain_multi` (`Δ risk` down to `-0.1318`). Also `noisy_15db` raises baseline genuine risk (`+0.2191` mean shift, flipping `sample_human_like.wav` false-positive risk upward). Re-training/fine-tuning with real `ffmpeg` codec + reverberation + neural denoiser augmentations is needed before raising narrowband/reverb accuracy above `90%`.
-3. **Layer 3 ASR Unavailable Locally:** Without `faster-whisper` or `openai-whisper` installed, passive/challenge semantic challenge matching falls back to `acoustic_cadence_fallback` unless `transcript_hint` is supplied.
-4. **Simulated Neural Enhancers:** `enhance_dns64_sim` and `enhance_deepfilternet3_sim` should be cross-checked against actual external DNS64 / DeepFilterNet3 inference outputs on held-out audio.
+### Exact Remaining Blockers Before Claiming a Production 90+ Detection Score
+1. **Production Promotion & Threshold Recalibration:** Stage 3 fine-tuning raises `n = 2,000` held-out accuracy from `88.10%` to **`90.60%`** (`p = 0.000239`) and degraded raw held-out accuracy from `90.74%` to **`93.98%`** (`p = 0.000394`), but requires updating deployed `calibration.json` / UI risk-band thresholds (`0.511558 -> 0.803892` at `T = 1.5764`) before swapping production `ml/artifacts/veritas_model_int8.onnx`.
+2. **External Raw Audio Scope in Workspace (`n = 23` test clips / `8` groups):** While `feature_cache/test_w2_cw6_a0_s42_n2000_d26293db4c.npz` provides `2,000` independent held-out clips, raw `ASVspoof2021_LA_eval` `.flac` audio resides outside the workspace, so raw `ffmpeg`/reverb `cleaned/test` segments (`540` / `864`) come from `23` clips across `8` groups.
+3. **Layer 3 ASR Unavailable Locally:** `faster-whisper` and Whisper `tiny.en` weights are not installed locally (`asr_invocations = 0`, `fallback_rate = 1.0`).
+4. **Simulated Neural Enhancers (`enhance_dns64_sim` / `enhance_deepfilternet3_sim`):** Should be verified against real neural denoiser binaries on held-out multi-speaker audio.
