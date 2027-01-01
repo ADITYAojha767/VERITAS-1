@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import uuid
+from collections import deque
 from pathlib import Path
 from typing import Any, Literal
 
@@ -29,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from backend.pattern_memory import PatternMemoryStore, extract_acoustic_fingerprint
 from backend.report_pdf import build_forensic_pdf_bytes
 from backend.security import (
+    BoundedAudioRingBuffer,
     EphemeralSandboxManager,
     PathSecurityError,
     SecurityConfig,
@@ -61,6 +63,13 @@ from ml.inference import (
     load_calibration_config,
 )
 from ml.prosody import ProsodyTracker
+from ml.provenance import PROVENANCE_CAVEAT, verify_provenance_envelope
+
+DIAGNOSTIC_PROBE_CAVEAT = (
+    "Diagnostic / Probe Caveat: surface and output-level authenticity scores reflect observed "
+    "input-output behavior only; they do not rule out internal representation drift, adversarial "
+    "perturbation transferability, or covert-channel leakage."
+)
 
 SAMPLES_DIR = PROJECT_ROOT / "samples"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
@@ -125,6 +134,7 @@ class ClipScoreRequest(BaseModel):
     max_windows: int = Field(default=120, ge=1, le=160)
     hop_sec: float | None = Field(default=None, ge=0.25, le=2.0)
     include_details: bool = False
+    provenance_envelope: dict[str, Any] | None = None
 
 
 class VerdictFeedbackRequest(BaseModel):
@@ -139,12 +149,13 @@ class VerdictFeedbackRequest(BaseModel):
 
 
 class SessionLLRAggregator:
-    """Maintains active-speech LLR history for 20% trimmed mean, 3-window EMA, and tightened tandem gating."""
+    """Maintains bounded active-speech LLR history for 20% trimmed mean, 3-window EMA, and tandem gate."""
 
-    def __init__(self, ema_alpha: float = EMA_ALPHA, trim_fraction: float = TRIM_FRACTION):
+    def __init__(self, ema_alpha: float = EMA_ALPHA, trim_fraction: float = TRIM_FRACTION, max_history: int = 1024):
         self.ema_alpha = float(ema_alpha)
         self.trim_fraction = float(trim_fraction)
-        self.active_llrs: list[float] = []
+        self.max_history = max(8, int(max_history))
+        self.active_llrs: deque[float] = deque(maxlen=self.max_history)
         self.ema_llr: float | None = None
         self.consecutive_high_windows: int = 0
         self.high_windows: int = 0
@@ -385,7 +396,10 @@ def create_app(
     tandem_threshold = max(TANDEM_L1_REJECT_THRESHOLD, calibrated_threshold)
     tandem_consecutive_threshold = max(TANDEM_CONSECUTIVE_MIN, calibrated_threshold)
     challenge_manager = ChallengeManager(default_ttl_seconds=120)
-    explainer = ExplainabilityEngine(checkpoint_path=art_dir / "veritas_lcnn_resnet.pt")
+    explainer = ExplainabilityEngine(
+        onnx_path=art_dir / "veritas_model_int8.onnx",
+        temperature=detector.temperature,
+    )
 
     app.state.detector = detector
     app.state.challenge_manager = challenge_manager
@@ -394,6 +408,8 @@ def create_app(
     app.state.sandbox = sandbox
     app.state.rate_limiter = rate_limiter
     app.state.pattern_store = memory_store
+    app.state.ws_active_connections = 0
+    ws_conn_lock = asyncio.Lock()
 
     @app.api_route("/api/status", methods=["GET", "HEAD"])
     @app.api_route("/health", methods=["GET", "HEAD"])
@@ -405,7 +421,7 @@ def create_app(
                 "backend": detector.backend,
                 "model_artifact": detector.int8_model_path.name,
                 "calibration_loaded": detector.calibration_loaded,
-                "explain_method": "grad_cam" if explainer.torch_model is not None else "spectral_phase_fallback",
+                "explain_method": explainer.method,
                 "sample_rate": TARGET_SAMPLE_RATE,
                 "window_sec": DEFAULT_WINDOW_SEC,
                 "hop_sec": STREAM_HOP_SEC,
@@ -552,6 +568,7 @@ def create_app(
         sandbox.sweep_expired()
         raw_b64 = payload.audio_b64.split(",", 1)[-1].strip()
         raw_bytes = decode_base64_audio_bytes(raw_b64, max_bytes=sec_cfg.max_upload_bytes)
+        provenance_info = verify_provenance_envelope(payload.provenance_envelope, raw_bytes)
         audio: np.ndarray | None = None
         sr = int(payload.sample_rate)
 
@@ -839,6 +856,8 @@ def create_app(
             "windows": window_results,
             "dominant_traits": last_traits,
             "pattern_match": pattern_match,
+            "provenance": provenance_info,
+            "diagnostic_caveat": DIAGNOSTIC_PROBE_CAVEAT,
             "analysis_summary": {
                 "predicted_label": predicted_for_cache,
                 "model_score": round(raw_clip_risk, 4),
@@ -1016,7 +1035,8 @@ def create_app(
         )
         if session_fp_acc is not None:
             session_fp_acc.append(np.asarray(win_fp, dtype=np.float64))
-            mean_fp = np.mean(np.vstack(session_fp_acc[-32:]), axis=0)
+            fp_window = list(session_fp_acc)[-32:]
+            mean_fp = np.mean(np.vstack(fp_window), axis=0)
             norm = float(np.linalg.norm(mean_fp))
             eval_fp = [round(float(x / norm), 5) for x in mean_fp] if norm > 1e-9 else win_fp
         else:
@@ -1103,15 +1123,29 @@ def create_app(
     @app.websocket("/ws/stream")
     async def ws_stream(websocket: WebSocket) -> None:
         await websocket.accept()
+        async with ws_conn_lock:
+            if app.state.ws_active_connections >= sec_cfg.ws_max_concurrent:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "code": "server_busy",
+                        "detail": "WebSocket stream concurrency limit reached. Retry shortly.",
+                    }
+                )
+                await websocket.close(code=1013)
+                return
+            app.state.ws_active_connections += 1
+
         ws_client = websocket.client.host if websocket.client and websocket.client.host else "unknown"
         prosody = ProsodyTracker(sample_rate=TARGET_SAMPLE_RATE)
-        aggregator = SessionLLRAggregator()
-        rolling_pcm = np.zeros(0, dtype=np.float32)
+        aggregator = SessionLLRAggregator(max_history=1024)
         window_samples = int(round(DEFAULT_WINDOW_SEC * TARGET_SAMPLE_RATE))
+        max_chunk_samples = window_samples * 8  # Bound single-frame decode to <= 16s
+        ring_buffer = BoundedAudioRingBuffer(max_samples=window_samples)
         chunk_counter = 0
         total_streamed_samples = 0
         session_analysis_id = uuid.uuid4().hex[:16]
-        session_fp_acc: list[np.ndarray] = []
+        session_fp_acc: deque[np.ndarray] = deque(maxlen=32)
 
         try:
             while True:
@@ -1127,7 +1161,11 @@ def create_app(
                     allowed, retry_after = rate_limiter.check(ws_client, "ws_message", sec_cfg.ws_messages_rpm)
                     if not allowed:
                         await websocket.send_json(
-                            {"type": "error", "detail": f"Rate limit exceeded. Retry in {retry_after}s."}
+                            {
+                                "type": "error",
+                                "code": "rate_limited",
+                                "detail": f"Rate limit exceeded. Retry in {retry_after}s.",
+                            }
                         )
                         continue
                 if not isinstance(payload, dict):
@@ -1141,7 +1179,7 @@ def create_app(
                 if payload.get("reset_session") or payload.get("type") == "reset_session":
                     prosody.reset()
                     aggregator.reset()
-                    rolling_pcm = np.zeros(0, dtype=np.float32)
+                    ring_buffer.clear()
                     chunk_counter = 0
                     total_streamed_samples = 0
                     session_analysis_id = uuid.uuid4().hex[:16]
@@ -1154,7 +1192,7 @@ def create_app(
                 if payload.get("mode") == "demo_replay" or payload.get("type") == "demo_replay":
                     prosody.reset()
                     aggregator.reset()
-                    rolling_pcm = np.zeros(0, dtype=np.float32)
+                    ring_buffer.clear()
                     sample_sel = str(payload.get("sample", "both")).lower()
                     if sample_sel == "human":
                         replay_files = [SAMPLES_DIR / "sample_human_like.wav"]
@@ -1173,7 +1211,7 @@ def create_app(
                         prosody.reset()
                         aggregator.reset()
                         sample_analysis_id = uuid.uuid4().hex[:16]
-                        sample_fp_acc: list[np.ndarray] = []
+                        sample_fp_acc: deque[np.ndarray] = deque(maxlen=32)
                         audio, sr = await asyncio.to_thread(load_audio, sample_path, target_sr=TARGET_SAMPLE_RATE)
                         windows = await asyncio.to_thread(
                             slice_sliding_windows,
@@ -1237,25 +1275,31 @@ def create_app(
                 if decoded.size == 0:
                     await websocket.send_json({"type": "error", "detail": "Empty audio chunk"})
                     continue
+                if decoded.size > max_chunk_samples:
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "code": "chunk_too_large",
+                            "detail": "Audio stream chunk exceeds maximum per-frame sample limit.",
+                        }
+                    )
+                    continue
 
                 if decoded.size >= int(1.5 * TARGET_SAMPLE_RATE):
-                    window_to_score = decoded[-window_samples:] if decoded.size > window_samples else decoded
-                    rolling_pcm = window_to_score.copy()
+                    window_to_score = ring_buffer.set(decoded)
                 else:
-                    rolling_pcm = np.concatenate([rolling_pcm, decoded])
-                    if rolling_pcm.size > window_samples:
-                        rolling_pcm = rolling_pcm[-window_samples:]
-                    if rolling_pcm.size < int(1.0 * TARGET_SAMPLE_RATE):
+                    buffered = ring_buffer.append(decoded)
+                    if buffered.size < int(1.0 * TARGET_SAMPLE_RATE):
                         total_streamed_samples += int(decoded.size)
                         await websocket.send_json(
                             {
                                 "type": "buffering",
-                                "buffered_seconds": round(rolling_pcm.size / TARGET_SAMPLE_RATE, 2),
+                                "buffered_seconds": round(buffered.size / TARGET_SAMPLE_RATE, 2),
                                 "min_seconds": 1.0,
                             }
                         )
                         continue
-                    window_to_score = rolling_pcm
+                    window_to_score = buffered
 
                 total_streamed_samples += int(decoded.size)
                 req_win = payload.get("window_sec")
@@ -1282,6 +1326,9 @@ def create_app(
                 await websocket.send_json(result)
         except WebSocketDisconnect:
             return
+        finally:
+            async with ws_conn_lock:
+                app.state.ws_active_connections = max(0, int(app.state.ws_active_connections) - 1)
 
     if FRONTEND_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

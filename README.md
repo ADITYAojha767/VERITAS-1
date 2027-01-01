@@ -167,6 +167,53 @@ Reported metrics from `ml/artifacts/evaluation_report.json` (`16 kHz` balanced t
 
 ---
 
+---
+
+## Stage 1 & Stage 2 Reproducibility, Hardening & Readiness Scorecard
+
+All Stage 1 & Stage 2 artifacts (`veritas_model_int8.onnx` parity, cross-codec robustness, ONNX-native occlusion saliency, WebSocket backpressure/TTL hardening, optional Ed25519 + Reed–Solomon provenance, and caveats) are verifiable from source:
+
+### Exact Reproduction Commands (Windows PowerShell / `.venv`)
+
+```powershell
+# 1. Bypass sandbox loopback proxy before running FastAPI HTTP/WebSocket tests
+$env:NO_PROXY = "127.0.0.1,localhost"
+$env:no_proxy = "127.0.0.1,localhost"
+
+# 2. Frontend JS syntax checks
+node --check frontend/app.js
+node --check frontend/report.js
+
+# 3. Full pytest verification suite
+.\.venv\Scripts\python.exe -m pytest -v -p no:cacheprovider
+
+# 4. Same-hardware evaluation & 18-condition stress sweep (requires ffmpeg on PATH)
+.\.venv\Scripts\python.exe scripts/run_robustness_suite.py --seed 42 --threads 1
+```
+
+### Reference Hardware, Seeds & Runtime Status
+
+- **Seeds:** `eval_seed = 42`, `stress_seed = 42` (`threads = 1`, `same_hardware_controlled = true`)
+- **Reference Machine:** Windows 11 `AMD64`, `Intel64 Family 6 Model 140 Stepping 1, GenuineIntel`, 8 logical CPUs, Python `3.14.6`, NumPy `2.5.5`, ONNX Runtime `1.32.0` (`AzureExecutionProvider`, `CPUExecutionProvider`), `ffmpeg` 9.1 (`libmp3lame`, `aac`, `libvorbis`, `libopus`)
+- **Calibrated Operating Point:** Threshold `0.511558`, Genuine Max `0.387`, Temperature `0.9399`, RMS Silence Gate `0.008`
+- **ONNX Explainability:** `ExplainabilityEngine` runs natively via `veritas_model_int8.onnx` (`onnx_occlusion_saliency`, `artifact_mode = onnx_int8_native`, zero `.pt` dependency)
+- **Layer 3 Fallback Status:** Neither `faster-whisper` nor `openai-whisper` is installed in the reference environment (`fallback_active = true`), so Layer 3 uses deterministic `acoustic_cadence_fallback` unless `transcript_hint` is supplied.
+- **Provenance & Probe Caveats:**
+  - Optional Ed25519 + Reed–Solomon provenance envelopes (`ml/provenance.py`) prove byte/transport integrity and signer accountability **only**—never semantic truthfulness, liveness, or immunity to neural resynthesis/voice conversion/recapture.
+  - Surface/output-level scores and occlusion saliency masks do **not** rule out internal representation drift or covert-channel leakage.
+
+### Grounded 90+ Readiness Scorecard (`d6f9e52a`, `seed = 42`)
+
+Measured artifacts: [`artifacts/veritas_90plus_eval/summary.json`](artifacts/veritas_90plus_eval/summary.json), [`artifacts/veritas_90plus_eval/metrics.csv`](artifacts/veritas_90plus_eval/metrics.csv), and [`artifacts/veritas_90plus_eval/REPORT_90PLUS.md`](artifacts/veritas_90plus_eval/REPORT_90PLUS.md).
+
+| Area | Measured Result | Remaining Blocker to True 90+ |
+| :--- | :--- | :--- |
+| **Test Suite & Hardening** | `43 passed, 0 failed` (`33 subtests passed`); WebSocket backpressure/chunk caps & deterministic TTL cleanup verified | Run with `NO_PROXY=127.0.0.1,localhost` in proxied Windows sandboxes |
+| **FP32 vs. INT8 Parity** | `1.000` agreement (`0` discordant pairs, `max_diff = 0.0007`, McNemar `p = 1.0`) | Keep single-thread pinning (`--threads 1`) for controlled benchmarks |
+| **Clean & Single-Hop Codecs** | `11/13` (`84.6%`, Wilson 95% CI `[0.578, 0.957]`) across `clean`, `mp3_64k`, `mp3_32k`, `aac_48k`, `ogg_vorbis_64k`, `opus_24k`, `opus_16k` (live `ffmpeg`) | Sample set is `n = 13`; needs speaker/codec-disjoint multi-corpus benchmark (`n >= 500`) |
+| **Adversarial & Channel Splits** | Drops to `61.5%–69.2%` on `resample_8k_to_16k`, `reverb_rt60_400ms`, `telephony`, `enhance_dns64_sim` (DSP simulation), and `transcode_chain_multi` (`ffmpeg+ffmpeg`) | Retrain/calibrate on real codec + RT60 reverb + live DNS64/DeepFilterNet3 data |
+| **Layer 3 Semantic Challenge** | `acoustic_cadence_fallback` active | Install `faster-whisper` or `openai-whisper` for live ASR transcription |
+
 ## License
 
 Released under the [MIT License](LICENSE).

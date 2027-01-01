@@ -1077,7 +1077,12 @@ function updateDashboard(msg) {
     const verdictCls = classifyRisk(agg.latestFused, agg.tandemRejected);
     els.explainSummary.textContent = formatPlainTakeaway(exp, verdictCls);
     els.metaTopBands.textContent = formatAttributionPill(exp);
-    els.explainMethod.textContent = exp.method === "grad_cam" ? "Grad-CAM" : "Spectral";
+    els.explainMethod.textContent =
+      exp.method === "onnx_occlusion_saliency"
+        ? "ONNX Saliency"
+        : exp.method === "grad_cam"
+        ? "Grad-CAM"
+        : "Spectral";
     const dom = exp.domain_importance || {};
     els.domLfcc.textContent = dom.lfcc != null ? `${Math.round(dom.lfcc * 100)}%` : "—";
     els.domCqcc.textContent = dom.cqcc != null ? `${Math.round(dom.cqcc * 100)}%` : "—";
@@ -2241,7 +2246,12 @@ function applyBatchScoreResult(data, sourceName) {
     const verdictCls = classifyRisk(agg.latestFused, agg.tandemRejected);
     els.explainSummary.textContent = formatPlainTakeaway(exp, verdictCls);
     els.metaTopBands.textContent = formatAttributionPill(exp);
-    els.explainMethod.textContent = exp.method === "grad_cam" ? "Grad-CAM" : "Spectral";
+    els.explainMethod.textContent =
+      exp.method === "onnx_occlusion_saliency"
+        ? "ONNX Saliency"
+        : exp.method === "grad_cam"
+        ? "Grad-CAM"
+        : "Spectral";
     const dom = exp.domain_importance || {};
     els.domLfcc.textContent = dom.lfcc != null ? `${Math.round(dom.lfcc * 100)}%` : "—";
     els.domCqcc.textContent = dom.cqcc != null ? `${Math.round(dom.cqcc * 100)}%` : "—";

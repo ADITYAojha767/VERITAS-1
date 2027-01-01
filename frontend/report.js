@@ -70,6 +70,13 @@
     layer3_challenge_response: {
       executed: false,
     },
+    provenance: {
+      present: false,
+      verified: false,
+      status: "unsigned",
+      caveat: "Integrity & signer accountability ONLY: a valid Ed25519 + Reed–Solomon signature proves payload integrity and signer accountability; it does NOT prove semantic truthfulness, live presence, or immunity to resynthesis, voice conversion, or recapture.",
+    },
+    diagnostic_caveat: "Diagnostic / Probe Caveat: surface and output-level authenticity scores reflect observed input-output behavior only; they do not rule out internal representation drift, adversarial perturbation transferability, or covert-channel leakage.",
     saliency_preview: {
       bands: [
         "0–300 Hz (Sub-bass / F0)",
@@ -536,6 +543,42 @@
       byId("l3-callout-desc").textContent =
         "Passive forensic audit was performed on the provided audio stream without issuing a live spoken passphrase prompt. To verify live human presence against replay or interactive cloning attacks, issue and record a Layer 3 challenge from the dashboard.";
       details.hidden = true;
+    }
+
+    // Section 6: Provenance Attestation & Diagnostic Caveats
+    const prov = report.provenance || {};
+    const provChip = byId("prov-status-chip");
+    const provCard = byId("prov-callout-card");
+    const provTitle = byId("prov-callout-title");
+    const provDesc = byId("prov-callout-desc");
+    const probeDesc = byId("probe-caveat-desc");
+    if (provChip && provCard && provTitle && provDesc) {
+      const pStatus = sanitizeText(prov.status || "unsigned", "unsigned", 48);
+      provChip.textContent = pStatus;
+      if (prov.verified) {
+        provCard.dataset.state = "verified";
+        provTitle.textContent = `Valid Ed25519 + Reed–Solomon Attestation (${sanitizeText(prov.key_id, "signer", 48)})`;
+      } else if (pStatus === "unsigned") {
+        provCard.dataset.state = "passive";
+        provTitle.textContent = "Unsigned Stream (No Ed25519 + Reed–Solomon Envelope Attached)";
+      } else {
+        provCard.dataset.state = "failed";
+        provTitle.textContent = `Provenance Verification Failed (${pStatus})`;
+      }
+      provDesc.textContent = sanitizeText(
+        prov.caveat ||
+          "Integrity & signer accountability ONLY: a valid Ed25519 + Reed–Solomon signature proves payload integrity and signer accountability; it does NOT prove semantic truthfulness, live presence, or immunity to resynthesis, voice conversion, or recapture.",
+        "Integrity & signer accountability ONLY.",
+        500
+      );
+      if (probeDesc) {
+        probeDesc.textContent = sanitizeText(
+          report.diagnostic_caveat ||
+            "Diagnostic / Probe Caveat: surface and output-level authenticity scores reflect observed input-output behavior only; they do not rule out internal representation drift, adversarial perturbation transferability, or covert-channel leakage.",
+          "Diagnostic / Probe Caveat.",
+          500
+        );
+      }
     }
 
     byId("footer-doc-id").textContent = `Audit Report • ${safeSource} • T=${temp.toFixed(2)}, τ=${thr.toFixed(3)}`;
