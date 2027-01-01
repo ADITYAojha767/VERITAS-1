@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import base64
 import difflib
+import importlib.util
 import io
 import os
 import secrets
 import tempfile
+import threading
 import time
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -66,9 +69,41 @@ def decode_audio_payload(
 class ChallengeManager:
     """Issues time-bounded spoken challenges and verifies submitted audio responses."""
 
-    def __init__(self, default_ttl_seconds: int = 120):
+    def __init__(
+        self,
+        default_ttl_seconds: int = 120,
+        whisper_model_name: str | None = None,
+        whisper_local_files_only: bool | None = None,
+    ):
         self.default_ttl_seconds = int(default_ttl_seconds)
+        self.whisper_model_name = (
+            whisper_model_name
+            or os.getenv("VERITAS_WHISPER_MODEL", "tiny.en").strip()
+            or "tiny.en"
+        )
+        if whisper_local_files_only is None:
+            env_local = os.getenv("VERITAS_WHISPER_LOCAL_ONLY", "true").strip().lower()
+            self.whisper_local_files_only = env_local not in {"0", "false", "no"}
+        else:
+            self.whisper_local_files_only = bool(whisper_local_files_only)
         self._challenges: dict[str, ChallengeRecord] = {}
+        self._lock = threading.Lock()
+        self._faster_whisper_model: Any = None
+        self._asr_load_error: str | None = None
+        self._telemetry: dict[str, Any] = {
+            "total_verifications": 0,
+            "asr_attempted": 0,
+            "asr_verified": 0,
+            "asr_failed": 0,
+            "fallback_attempted": 0,
+            "fallback_verified": 0,
+            "fallback_failed": 0,
+            "transcript_hint_attempted": 0,
+            "transcript_hint_verified": 0,
+            "transcript_hint_failed": 0,
+            "rejected_pre_verification": 0,
+            "by_backend": Counter(),
+        }
 
     @property
     def active_count(self) -> int:
@@ -116,28 +151,39 @@ class ChallengeManager:
                 tmp_path = tmp.name
             try:
                 sf.write(tmp_path, audio, sample_rate, subtype="PCM_16")
-                model = WhisperModel("tiny.en", device="cpu", compute_type="int8", local_files_only=True)
+                with self._lock:
+                    if self._faster_whisper_model is None:
+                        self._faster_whisper_model = WhisperModel(
+                            self.whisper_model_name,
+                            device="cpu",
+                            compute_type="int8",
+                            local_files_only=self.whisper_local_files_only,
+                        )
+                    model = self._faster_whisper_model
                 segments, _ = model.transcribe(tmp_path, beam_size=1)
                 text = " ".join(seg.text.strip() for seg in segments).strip()
                 if text:
+                    self._asr_load_error = None
                     return text, "faster_whisper"
             finally:
                 if os.path.exists(tmp_path):
                     os.remove(tmp_path)
-        except Exception:
-            pass
+        except Exception as exc:
+            self._asr_load_error = f"faster_whisper:{type(exc).__name__}"
 
         # 2. Try openai-whisper if installed
         try:
             import whisper  # type: ignore
 
-            model = whisper.load_model("tiny.en", device="cpu")
+            model = whisper.load_model(self.whisper_model_name, device="cpu")
             res = model.transcribe(audio.astype(np.float32), fp16=False)
             text = str(res.get("text", "")).strip()
             if text:
+                self._asr_load_error = None
                 return text, "openai_whisper"
-        except Exception:
-            pass
+        except Exception as exc:
+            if not self._asr_load_error:
+                self._asr_load_error = f"openai_whisper:{type(exc).__name__}"
 
         return None, "acoustic_cadence_fallback"
 
@@ -179,6 +225,70 @@ class ChallengeManager:
         note = "asr_unavailable_acoustic_cadence_verified" if verified else "asr_unavailable_cadence_mismatch"
         return verified, confidence, note
 
+    def _record_outcome(self, backend: str, verified: bool | None, pre_rejected: bool = False) -> None:
+        """Track separate Layer 3 ASR, transcript-hint, and fallback invocation rates."""
+        with self._lock:
+            self._telemetry["total_verifications"] += 1
+            self._telemetry["by_backend"][backend] += 1
+            if pre_rejected or verified is None:
+                self._telemetry["rejected_pre_verification"] += 1
+                return
+            if backend in {"faster_whisper", "openai_whisper"}:
+                self._telemetry["asr_attempted"] += 1
+                if verified:
+                    self._telemetry["asr_verified"] += 1
+                else:
+                    self._telemetry["asr_failed"] += 1
+            elif backend == "transcript_hint":
+                self._telemetry["transcript_hint_attempted"] += 1
+                if verified:
+                    self._telemetry["transcript_hint_verified"] += 1
+                else:
+                    self._telemetry["transcript_hint_failed"] += 1
+            else:
+                self._telemetry["fallback_attempted"] += 1
+                if verified:
+                    self._telemetry["fallback_verified"] += 1
+                else:
+                    self._telemetry["fallback_failed"] += 1
+
+    def get_telemetry(self) -> dict[str, Any]:
+        """Return separate Layer 3 ASR vs. acoustic-cadence fallback counts and rates."""
+        with self._lock:
+            total = int(self._telemetry["total_verifications"])
+            asr_att = int(self._telemetry["asr_attempted"])
+            asr_ok = int(self._telemetry["asr_verified"])
+            fb_att = int(self._telemetry["fallback_attempted"])
+            fb_ok = int(self._telemetry["fallback_verified"])
+            hint_att = int(self._telemetry["transcript_hint_attempted"])
+            hint_ok = int(self._telemetry["transcript_hint_verified"])
+            active_attempts = asr_att + fb_att + hint_att
+            return {
+                "faster_whisper_installed": importlib.util.find_spec("faster_whisper") is not None,
+                "openai_whisper_installed": importlib.util.find_spec("whisper") is not None,
+                "whisper_model_name": self.whisper_model_name,
+                "whisper_local_files_only": self.whisper_local_files_only,
+                "last_asr_error": self._asr_load_error,
+                "active_challenges": self.active_count,
+                "total_verifications": total,
+                "active_attempts": active_attempts,
+                "asr_attempted": asr_att,
+                "asr_verified": asr_ok,
+                "asr_failed": int(self._telemetry["asr_failed"]),
+                "asr_rate": round(asr_att / active_attempts, 6) if active_attempts else 0.0,
+                "asr_verified_rate": round(asr_ok / asr_att, 6) if asr_att else None,
+                "fallback_attempted": fb_att,
+                "fallback_verified": fb_ok,
+                "fallback_failed": int(self._telemetry["fallback_failed"]),
+                "fallback_rate": round(fb_att / active_attempts, 6) if active_attempts else 0.0,
+                "fallback_verified_rate": round(fb_ok / fb_att, 6) if fb_att else None,
+                "transcript_hint_attempted": hint_att,
+                "transcript_hint_verified": hint_ok,
+                "transcript_hint_rate": round(hint_att / active_attempts, 6) if active_attempts else 0.0,
+                "rejected_pre_verification": int(self._telemetry["rejected_pre_verification"]),
+                "by_backend": dict(self._telemetry["by_backend"]),
+            }
+
     def verify_challenge(
         self,
         challenge_id: str,
@@ -190,6 +300,7 @@ class ChallengeManager:
         """Validate submitted response against an issued challenge."""
         record = self._challenges.get(challenge_id)
         if record is None:
+            self._record_outcome("none", None, pre_rejected=True)
             return {
                 "challenge_id": challenge_id,
                 "verified": False,
@@ -201,6 +312,7 @@ class ChallengeManager:
 
         now = time.time()
         if record.used:
+            self._record_outcome("none", None, pre_rejected=True)
             return {
                 "challenge_id": challenge_id,
                 "verified": False,
@@ -210,6 +322,7 @@ class ChallengeManager:
                 "backend": "none",
             }
         if now > record.expires_at:
+            self._record_outcome("none", None, pre_rejected=True)
             return {
                 "challenge_id": challenge_id,
                 "verified": False,
@@ -221,6 +334,7 @@ class ChallengeManager:
 
         audio, sr = decode_audio_payload(audio_bytes=audio_bytes, audio_b64=audio_b64, sample_rate=sample_rate)
         if audio.size == 0:
+            self._record_outcome("none", None, pre_rejected=True)
             return {
                 "challenge_id": challenge_id,
                 "verified": False,
@@ -249,6 +363,7 @@ class ChallengeManager:
             verified, confidence, notes = self._evaluate_acoustic_cadence(audio, sr, record.phrase)
 
         record.used = True
+        self._record_outcome(backend, verified, pre_rejected=False)
         return {
             "challenge_id": challenge_id,
             "phrase": record.phrase,

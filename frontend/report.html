@@ -280,6 +280,26 @@
       </div>
     </section>
 
+    <!-- Section 6: Provenance Attestation & Diagnostic Caveats -->
+    <section class="report-section" aria-labelledby="sec6-title">
+      <div class="section-head">
+        <h2 id="sec6-title">6. Provenance Attestation &amp; Diagnostic Caveats</h2>
+        <span class="section-chip mono" id="prov-status-chip">Unsigned</span>
+      </div>
+      <div class="callout-card" id="prov-callout-card" data-state="passive">
+        <div class="callout-icon" aria-hidden="true">!</div>
+        <div class="callout-body">
+          <strong class="callout-title" id="prov-callout-title">Offline Provenance Status &amp; Integrity Boundary</strong>
+          <p class="callout-desc" id="prov-callout-desc">
+            No Ed25519 + Reed–Solomon provenance envelope attached (unsigned clip). Even when present, a valid signature proves payload integrity and signer accountability ONLY — NOT semantic truthfulness, live presence, or immunity to resynthesis, voice conversion, or recapture.
+          </p>
+          <p class="callout-desc" id="probe-caveat-desc">
+            Diagnostic / Probe Caveat: surface and output-level authenticity scores reflect observed input-output behavior only; they do not rule out internal representation drift, adversarial perturbation transferability, or covert-channel leakage.
+          </p>
+        </div>
+      </div>
+    </section>
+
     <!-- Document Footer -->
     <footer class="report-footer">
       <span>VERITAS — Vocal Entropy &amp; Real-time Inference Toolkit for Audio Security • LCNN-ResNet INT8 ONNX</span>

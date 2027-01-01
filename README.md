@@ -267,6 +267,54 @@ To train from a dataset manifest, see `scripts/prepare_dataset.py` and `scripts/
 - Develop ONNX-native explainability so attribution does not depend on a PyTorch checkpoint.
 - Add a containerized deployment path and deployment-specific operational guidance.
 
+## Stage 1, Stage 2 & Stage 3 Reproducibility, Hardening & Readiness Scorecard
+
+All Stage 1–3 artifacts (`veritas_model_int8.onnx` parity, cross-codec robustness, ONNX-native occlusion saliency, WebSocket backpressure/TTL hardening, optional Ed25519 + Reed–Solomon provenance, Stage 3 replay+augmentation fine-tuning & calibration checks, Layer 3 separate ASR/fallback rate logging, and `n >= 500` FP32 vs. INT8 benchmarks) are verifiable from source:
+
+### Exact Reproduction Commands (Windows PowerShell / `.venv`)
+
+```powershell
+# 1. Bypass sandbox loopback proxy before running FastAPI HTTP/WebSocket tests
+$env:NO_PROXY = "127.0.0.1,localhost"
+$env:no_proxy = "127.0.0.1,localhost"
+
+# 2. Frontend JS syntax checks
+node --check frontend/app.js
+node --check frontend/report.js
+
+# 3. Full pytest verification suite
+.\.venv\Scripts\python.exe -m pytest -v -p no:cacheprovider
+
+# 4. Same-hardware Stage 2 evaluation & 18-condition stress sweep (requires ffmpeg on PATH)
+.\.venv\Scripts\python.exe scripts/run_robustness_suite.py --seed 42 --threads 1
+
+# 5. Stage 3 fine-tuning, threshold calibration sweep & n >= 500 FP32 vs INT8 benchmark
+.\.venv\Scripts\python.exe scripts/run_stage3_eval.py --seed 42 --threads 1 --epochs 4
+```
+
+### Reference Hardware, Seeds & Runtime Status
+
+- **Seeds:** `eval_seed = 42`, `stress_seed = 42`, `stage3_seed = 42` (`threads = 1`, `same_hardware_controlled = true`)
+- **Reference Machine:** Windows 11 `AMD64`, `Intel64 Family 6 Model 140 Stepping 1, GenuineIntel`, 8 logical CPUs, Python `3.14.6`, NumPy `2.5.5`, ONNX Runtime `1.32.0` (`AzureExecutionProvider`, `CPUExecutionProvider`), `ffmpeg` 9.1 (`libmp3lame`, `aac`, `libvorbis`, `libopus`)
+- **Production Operating Point (`ml/artifacts/` preserved):** Threshold `0.511558`, Genuine Max `0.387`, Temperature `0.9399`, RMS Silence Gate `0.008` (Stage 3 candidate fine-tuned calibration shifts optimal threshold to `0.803892` at `T = 1.5764`)
+- **ONNX Explainability:** `ExplainabilityEngine` runs natively via `veritas_model_int8.onnx` (`onnx_occlusion_saliency`, `artifact_mode = onnx_int8_native`, zero `.pt` dependency)
+- **Layer 3 ASR / Fallback Telemetry (`GET /api/challenge/stats`):** `ChallengeManager` tracks `asr_rate`, `asr_verified_rate`, `fallback_rate`, and `fallback_verified_rate` separately. Neither `faster-whisper` nor `openai-whisper` is installed locally (`fallback_active = true`, `asr_rate = 0.0`, `fallback_rate = 1.0`), with the `faster_whisper` ASR path covered in unit tests.
+- **Provenance & Probe Caveats:**
+  - Optional Ed25519 + Reed–Solomon provenance envelopes (`ml/provenance.py`) prove byte/transport integrity and signer accountability **only**—never semantic truthfulness, liveness, or immunity to neural resynthesis/voice conversion/recapture.
+  - Surface/output-level scores and occlusion saliency masks do **not** rule out internal representation drift or covert-channel leakage.
+
+### Grounded 90+ Readiness Scorecard (`d6f9e52a`, `seed = 42`)
+
+Measured artifacts: [`artifacts/veritas_90plus_eval/summary.json`](artifacts/veritas_90plus_eval/summary.json), [`artifacts/veritas_90plus_eval/metrics.csv`](artifacts/veritas_90plus_eval/metrics.csv), [`artifacts/veritas_90plus_eval/stage3_metrics.csv`](artifacts/veritas_90plus_eval/stage3_metrics.csv), and [`artifacts/veritas_90plus_eval/REPORT_90PLUS.md`](artifacts/veritas_90plus_eval/REPORT_90PLUS.md).
+
+| Area | Measured Result | Remaining Blocker to True 90+ |
+| :--- | :--- | :--- |
+| **Test Suite & Hardening** | `46 passed, 0 failed` (`33 subtests passed`); WebSocket backpressure/chunk caps, TTL cleanup, & `/api/challenge/stats` verified | Run with `NO_PROXY=127.0.0.1,localhost` in proxied Windows sandboxes |
+| **Held-Out `n = 2,000` Clips (FP32 vs INT8)** | Baseline INT8 `88.10%` (`AUC 0.9538`, parity `1999/2000 = 99.95%`); **Stage 3 Fine-Tuned INT8 `90.60%` (`[0.892, 0.918]`, `AUC 0.9661`, `EER 9.40%`, parity `1998/2000 = 99.90%`, improvement McNemar `p = 0.000239`)** | Re-tuned candidate requires recalibrating operating threshold (`0.511558 -> 0.803892` at `T = 1.5764`) before production promotion |
+| **Held-Out Unseen Codecs (`n = 540`) & Raw 8-Cond (`n = 864`)** | Fine-Tuned INT8 **`93.33%`** (`n = 540`, `540/540` FP32/INT8 agreement) and **`93.98%`** (`n = 864`, vs `90.74%` baseline, `p = 0.000394`); `telephony` `90.74%->95.37%`, `reverb_rt60_400ms` `89.81%->95.37%`, `transcode_chain_multi` `87.04%->94.44%` (`p = 0.0215`) | Raw `cleaned/test` segments (`n = 540` / `864`) derive from `23` clips / `8` groups (`ASVspoof2021_LA_eval` `.flac` raw audio resides outside workspace) |
+| **Clean `samples/` & Live Denoiser Boundary** | `11/13` (`84.6%`) baseline on tiny repo demos; DSP denoiser sim `enhance_dns64_sim` `69.2%` | Live DNS64 / DeepFilterNet3 neural denoiser testing and broader multi-speaker raw audio needed |
+| **Layer 3 Semantic Challenge** | Separate ASR vs fallback telemetry active (`fallback_rate = 1.0`, `asr_rate = 0.0`) | Install `faster-whisper` and local Whisper weights (`tiny.en`) to activate live ASR in runtime |
+
 ## License
 
 Released under the [MIT License](LICENSE).

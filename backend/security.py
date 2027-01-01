@@ -67,6 +67,7 @@ class SecurityConfig:
     inference_rpm: int
     export_rpm: int
     ws_messages_rpm: int
+    ws_max_concurrent: int
 
     @classmethod
     def from_env(
@@ -120,6 +121,7 @@ class SecurityConfig:
             inference_rpm=inference_rpm or _env_int("VERITAS_RATE_LIMIT_INFERENCE", 60),
             export_rpm=export_rpm or _env_int("VERITAS_RATE_LIMIT_EXPORT", 15),
             ws_messages_rpm=_env_int("VERITAS_WS_MAX_MESSAGES_PER_MIN", 600),
+            ws_max_concurrent=_env_int("VERITAS_WS_MAX_CONCURRENT", 8),
         )
 
 
@@ -425,6 +427,47 @@ class SlidingWindowRateLimiter:
             # Drop oldest keys if still bounded
             for k in list(self._hits.keys())[: len(self._hits) // 2]:
                 del self._hits[k]
+
+
+class BoundedAudioRingBuffer:
+    """Fixed-capacity 1D float32 audio ring buffer preventing unbounded streaming memory growth."""
+
+    def __init__(self, max_samples: int):
+        if int(max_samples) <= 0:
+            raise ValueError("max_samples must be positive")
+        self.max_samples = int(max_samples)
+        self._buf = np.zeros(0, dtype=np.float32)
+
+    def __len__(self) -> int:
+        return int(self._buf.size)
+
+    def append(self, chunk: np.ndarray) -> np.ndarray:
+        """Append mono float32 samples while capping total retained samples to max_samples."""
+        arr = np.asarray(chunk, dtype=np.float32).reshape(-1)
+        if arr.size == 0:
+            return self._buf
+        if arr.size >= self.max_samples:
+            self._buf = np.ascontiguousarray(arr[-self.max_samples :], dtype=np.float32)
+            return self._buf
+        combined = np.concatenate([self._buf, arr])
+        if combined.size > self.max_samples:
+            combined = combined[-self.max_samples :]
+        self._buf = np.ascontiguousarray(combined, dtype=np.float32)
+        return self._buf
+
+    def set(self, samples: np.ndarray) -> np.ndarray:
+        """Replace buffer contents bounded to max_samples."""
+        arr = np.asarray(samples, dtype=np.float32).reshape(-1)
+        if arr.size > self.max_samples:
+            arr = arr[-self.max_samples :]
+        self._buf = np.ascontiguousarray(arr, dtype=np.float32)
+        return self._buf
+
+    def read(self) -> np.ndarray:
+        return self._buf
+
+    def clear(self) -> None:
+        self._buf = np.zeros(0, dtype=np.float32)
 
 
 def mask_error_detail(message: str | None, fallback: str = "Request could not be processed.") -> str:

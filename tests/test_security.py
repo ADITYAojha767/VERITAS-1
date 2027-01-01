@@ -25,6 +25,7 @@ import soundfile as sf
 import uvicorn
 
 from backend.app import create_app
+from backend.pattern_memory import PatternMemoryConfig, PatternMemoryStore
 from backend.report_pdf import build_forensic_pdf_bytes
 from backend.security import (
     EphemeralSandboxManager,
@@ -327,7 +328,8 @@ class TestSecurityIntegration(unittest.TestCase):
             cfg = SecurityConfig.from_env(runtime_dir=tmpdir, rate_limit_enabled=False)
             self.assertEqual(cfg.max_audio_seconds, 60.0)
             self.assertEqual(cfg.max_upload_bytes, 10 * 1024 * 1024)
-            app = create_app(security_config=cfg)
+            store = PatternMemoryStore(PatternMemoryConfig(store_path=Path(tmpdir) / "patterns.json", supabase_url=None, supabase_key=None))
+            app = create_app(security_config=cfg, pattern_store=store)
             with _running_server(app) as base_url:
                 # 61.5s clip must be rejected immediately with HTTP 400 before spectrogram/ONNX inference
                 over_b64 = base64.b64encode(_make_wav_bytes(61.5)).decode("ascii")
@@ -369,7 +371,8 @@ class TestSecurityIntegration(unittest.TestCase):
                 inference_rpm=3,
                 export_rpm=2,
             )
-            app = create_app(security_config=cfg)
+            store = PatternMemoryStore(PatternMemoryConfig(store_path=Path(tmpdir) / "patterns.json", supabase_url=None, supabase_key=None))
+            app = create_app(security_config=cfg, pattern_store=store)
             with _running_server(app) as base_url:
                 wav_b64 = base64.b64encode(_make_wav_bytes(2.0)).decode("ascii")
                 for _ in range(3):

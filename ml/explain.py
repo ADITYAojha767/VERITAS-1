@@ -1,4 +1,9 @@
-"""Time-frequency saliency and band-attribution explainability for VERITAS."""
+"""ONNX-native time-frequency saliency and band-attribution explainability for VERITAS.
+
+Computes reproducible model-grounded temporal & domain occlusion saliency directly from
+`veritas_model_int8.onnx` via batched ONNX Runtime CPU inference (without requiring `.pt`
+PyTorch checkpoints at runtime), with deterministic spectral/phase fallback if ONNX is absent.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import torch
+import onnxruntime as ort
 
 from ml.extract_features import (
     DEFAULT_NFFT,
@@ -17,9 +22,11 @@ from ml.extract_features import (
     TELEPHONY_HIGH_HZ,
     TELEPHONY_LOW_HZ,
 )
-from ml.model import LCNNResNet
 
-DEFAULT_CHECKPOINT_PATH = Path(__file__).resolve().parent / "artifacts" / "veritas_lcnn_resnet.pt"
+DEFAULT_ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
+DEFAULT_INT8_MODEL = DEFAULT_ARTIFACTS_DIR / "veritas_model_int8.onnx"
+DEFAULT_CHECKPOINT_PATH = DEFAULT_ARTIFACTS_DIR / "veritas_lcnn_resnet.pt"
+DEFAULT_TEMPERATURE = 0.9399
 
 # Six human-interpretable frequency bands up to 8 kHz Nyquist (16 kHz sample rate)
 FREQ_BANDS: list[tuple[str, float, float]] = [
@@ -34,7 +41,7 @@ FREQ_BANDS: list[tuple[str, float, float]] = [
 
 def _downsample_1d(arr: np.ndarray, target_len: int) -> np.ndarray:
     if arr.size == target_len:
-        return arr
+        return arr.astype(np.float32, copy=False)
     if arr.size == 0:
         return np.zeros(target_len, dtype=np.float32)
     src_x = np.linspace(0.0, 1.0, arr.size)
@@ -45,15 +52,55 @@ def _downsample_1d(arr: np.ndarray, target_len: int) -> np.ndarray:
 class ExplainabilityEngine:
     """Computes compact 2D time-frequency saliency maps and band-level attribution."""
 
-    def __init__(self, checkpoint_path: str | Path = DEFAULT_CHECKPOINT_PATH):
-        self.checkpoint_path = Path(checkpoint_path)
-        self.torch_model: LCNNResNet | None = None
-        self._load_torch_model()
+    def __init__(
+        self,
+        onnx_path: str | Path = DEFAULT_INT8_MODEL,
+        checkpoint_path: str | Path | None = None,
+        temperature: float = DEFAULT_TEMPERATURE,
+        num_threads: int = 0,
+    ):
+        self.onnx_path = Path(onnx_path)
+        self.checkpoint_path = Path(checkpoint_path) if checkpoint_path is not None else None
+        self.temperature = max(1e-3, float(temperature))
+        self.onnx_session: ort.InferenceSession | None = None
+        self.onnx_input_name: str | None = None
+        self.torch_model: Any = None
+        self.method: str = "spectral_phase_fallback"
 
-    def _load_torch_model(self) -> None:
-        if not self.checkpoint_path.is_file():
+        self._load_onnx_model(num_threads=num_threads)
+        if self.onnx_session is not None:
+            self.method = "onnx_occlusion_saliency"
+        elif self.checkpoint_path is not None:
+            self._load_torch_model()
+            if self.torch_model is not None:
+                self.method = "grad_cam"
+
+    def _load_onnx_model(self, num_threads: int = 0) -> None:
+        if not self.onnx_path.is_file():
             return
         try:
+            sess_opts = ort.SessionOptions()
+            sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            if num_threads > 0:
+                sess_opts.intra_op_num_threads = num_threads
+            self.onnx_session = ort.InferenceSession(
+                str(self.onnx_path),
+                sess_options=sess_opts,
+                providers=["CPUExecutionProvider"],
+            )
+            self.onnx_input_name = self.onnx_session.get_inputs()[0].name
+        except Exception:
+            self.onnx_session = None
+            self.onnx_input_name = None
+
+    def _load_torch_model(self) -> None:
+        """Optional legacy fallback when neither INT8 nor FP32 ONNX artifact exists."""
+        if self.checkpoint_path is None or not self.checkpoint_path.is_file():
+            return
+        try:
+            import torch
+            from ml.model import LCNNResNet
+
             ckpt = torch.load(str(self.checkpoint_path), map_location="cpu", weights_only=False)
             feature_dim = int(ckpt.get("feature_dim", 60))
             model = LCNNResNet(feature_dim=feature_dim, num_classes=2)
@@ -63,11 +110,89 @@ class ExplainabilityEngine:
         except Exception:
             self.torch_model = None
 
+    def _compute_onnx_saliency(
+        self,
+        stacked_features: np.ndarray,
+        n_temporal_segments: int = 8,
+    ) -> tuple[np.ndarray, dict[str, float], str]:
+        """Compute reproducible ONNX-native occlusion saliency in one batched CPU forward pass."""
+        assert self.onnx_session is not None and self.onnx_input_name is not None
+        x = np.asarray(stacked_features, dtype=np.float32)
+        t_frames, feat_dim = x.shape
+        chan_mean = np.mean(x, axis=0, keepdims=True).astype(np.float32)
+
+        # Build batched perturbations: [baseline, 3 domain ablations, K temporal segment ablations]
+        batch_items: list[np.ndarray] = [x.copy()]
+
+        for d_start, d_end in ((0, min(20, feat_dim)), (20, min(40, feat_dim)), (40, min(60, feat_dim))):
+            mod = x.copy()
+            if d_start < feat_dim and d_end > d_start:
+                mod[:, d_start:d_end] = chan_mean[:, d_start:d_end]
+            batch_items.append(mod)
+
+        seg_edges = np.linspace(0, t_frames, num=n_temporal_segments + 1, dtype=int)
+        for s_idx in range(n_temporal_segments):
+            s0 = int(seg_edges[s_idx])
+            s1 = int(seg_edges[s_idx + 1])
+            mod = x.copy()
+            if s1 > s0:
+                mod[s0:s1, :] = chan_mean
+            batch_items.append(mod)
+
+        batch_arr = np.stack(batch_items, axis=0)[:, np.newaxis, :, :].astype(np.float32, copy=False)
+        logits = self.onnx_session.run(None, {self.onnx_input_name: batch_arr})[0]
+        llrs = (logits[:, 0] - logits[:, 1]) / self.temperature
+        base_llr = float(llrs[0])
+
+        # Domain attribution from ONNX LLR sensitivity + tiny feature-std tie-breaker
+        dom_deltas = np.abs(llrs[1:4] - base_llr).astype(np.float64)
+        centered = np.abs(x - chan_mean)
+        dom_std = np.array(
+            [
+                float(np.mean(centered[:, :20])),
+                float(np.mean(centered[:, 20:40])) if feat_dim >= 40 else 0.0,
+                float(np.mean(centered[:, 40:60])) if feat_dim >= 60 else 0.0,
+            ],
+            dtype=np.float64,
+        )
+        if float(np.sum(dom_std)) > 1e-8:
+            dom_std /= float(np.sum(dom_std))
+        if float(np.sum(dom_deltas)) > 1e-7:
+            dom_norm = dom_deltas / float(np.sum(dom_deltas))
+            dom_scores = 0.85 * dom_norm + 0.15 * dom_std
+        else:
+            dom_scores = dom_std
+        tot_dom = max(float(np.sum(dom_scores)), 1e-8)
+        domain_importance = {
+            "lfcc": round(float(dom_scores[0] / tot_dom), 3),
+            "cqcc": round(float(dom_scores[1] / tot_dom), 3),
+            "phase_mgd": round(float(dom_scores[2] / tot_dom), 3),
+        }
+
+        # Expand temporal segment deltas back to frame resolution so (T, F) shape matches downstream projection
+        seg_deltas = np.abs(llrs[4:] - base_llr).astype(np.float32)
+        frame_sal = np.ones(t_frames, dtype=np.float32)
+        if float(np.max(seg_deltas)) > 1e-7:
+            seg_norm = seg_deltas / float(np.max(seg_deltas))
+            for s_idx in range(n_temporal_segments):
+                s0 = int(seg_edges[s_idx])
+                s1 = int(seg_edges[s_idx + 1])
+                if s1 > s0:
+                    frame_sal[s0:s1] = seg_norm[s_idx]
+
+        feat_sal = np.mean(centered, axis=1)
+        if float(np.max(feat_sal)) > 1e-8:
+            feat_sal = feat_sal / float(np.max(feat_sal))
+        combined_t = 0.75 * frame_sal + 0.25 * feat_sal
+        cam_2d = np.repeat(combined_t[:, np.newaxis], feat_dim, axis=1).astype(np.float32)
+        return cam_2d, domain_importance, "onnx_occlusion_saliency"
+
     def _compute_grad_cam(self, stacked_features: np.ndarray) -> tuple[np.ndarray, dict[str, float], str]:
-        """Compute Grad-CAM temporal/domain saliency over LCNNResNet.block3."""
+        """Legacy PyTorch Grad-CAM path (used only when ONNX model is absent and checkpoint provided)."""
+        import torch
+
         assert self.torch_model is not None
         activations: list[torch.Tensor] = []
-        gradients: list[torch.Tensor] = []
 
         def fwd_hook(_mod: Any, _inp: Any, out: torch.Tensor) -> None:
             activations.append(out)
@@ -79,20 +204,17 @@ class ExplainabilityEngine:
             x.requires_grad_(True)
             self.torch_model.zero_grad(set_to_none=True)
             logits = self.torch_model(x)
-            # Explain synthetic/spoof class (index 1) relative to genuine (index 0)
             target_score = logits[0, 1] - logits[0, 0]
             target_score.backward()
 
-            act = activations[0].detach()[0]  # (C, T', F')
+            act = activations[0].detach()[0]
             grad = activations[0].grad.detach()[0] if activations[0].grad is not None else torch.zeros_like(act)
-            weights = grad.mean(dim=(1, 2), keepdim=True)  # (C, 1, 1)
-            cam = torch.relu((weights * act).sum(dim=0)).numpy()  # (T', F')
+            weights = grad.mean(dim=(1, 2), keepdim=True)
+            cam = torch.relu((weights * act).sum(dim=0)).numpy()
 
-            # Fallback to input gradient magnitude if ReLU CAM is flat
             if float(np.max(cam)) < 1e-7 and x.grad is not None:
                 cam = np.abs(x.grad.detach()[0, 0].numpy())
 
-            # Domain importance across LFCC (0:20), CQCC (20:40), PhaseMGD (40:60) via input grads
             if x.grad is not None:
                 in_grad = np.abs(x.grad.detach()[0, 0].numpy())
                 lfcc_imp = float(np.mean(in_grad[:, :20]))
@@ -112,8 +234,7 @@ class ExplainabilityEngine:
             handle.remove()
 
     def _compute_spectral_phase_fallback(self, stacked_features: np.ndarray) -> tuple[np.ndarray, dict[str, float], str]:
-        """Fast spectral-energy/phase-deviation fallback when PyTorch weights are unavailable."""
-        # Temporal deviation from frame mean captures anomalous rigidity or transients
+        """Deterministic feature-deviation fallback when no ONNX/model artifact exists."""
         centered = np.abs(stacked_features - np.mean(stacked_features, axis=0, keepdims=True))
         lfcc_imp = float(np.mean(centered[:, :20]))
         cqcc_imp = float(np.mean(centered[:, 20:40]))
@@ -148,7 +269,6 @@ class ExplainabilityEngine:
         phase_diff = np.abs(np.diff(np.unwrap(np.angle(spec), axis=0), axis=0, prepend=0.0))
         freqs = np.fft.rfftfreq(DEFAULT_NFFT, d=1.0 / sample_rate)
 
-        # Combine log-magnitude presence with frame-to-frame phase irregularity
         anomaly_spec = np.log1p(mag) * (0.4 + 0.6 * np.tanh(phase_diff / np.pi))
 
         band_rows: list[np.ndarray] = []
@@ -174,7 +294,7 @@ class ExplainabilityEngine:
             band_rows.append(row)
             band_scores[label] = float(np.mean(row))
 
-        band_matrix = np.stack(band_rows, axis=0)  # (n_bands, time_bins)
+        band_matrix = np.stack(band_rows, axis=0)
         return band_matrix, band_labels, band_scores
 
     def explain_window(
@@ -188,7 +308,12 @@ class ExplainabilityEngine:
         """Generate a normalized 2D saliency heatmap and top contributing frequency band notes."""
         t0 = time.perf_counter()
 
-        if self.torch_model is not None:
+        if self.onnx_session is not None:
+            try:
+                cam_raw, domain_importance, method = self._compute_onnx_saliency(stacked_features)
+            except Exception:
+                cam_raw, domain_importance, method = self._compute_spectral_phase_fallback(stacked_features)
+        elif self.torch_model is not None:
             try:
                 cam_raw, domain_importance, method = self._compute_grad_cam(stacked_features)
             except Exception:
@@ -196,7 +321,6 @@ class ExplainabilityEngine:
         else:
             cam_raw, domain_importance, method = self._compute_spectral_phase_fallback(stacked_features)
 
-        # Temporal saliency weights from Grad-CAM / feature deviation (length = time_bins)
         temporal_cam = _downsample_1d(np.mean(cam_raw, axis=1), time_bins)
         if float(np.max(temporal_cam)) > 1e-8:
             temporal_cam = temporal_cam / float(np.max(temporal_cam))
@@ -210,14 +334,12 @@ class ExplainabilityEngine:
             time_bins=time_bins,
         )
 
-        # Modulate band spectrogram map by Grad-CAM temporal attention
         saliency = band_matrix * (0.45 + 0.55 * temporal_cam[np.newaxis, :])
         max_val = float(np.max(saliency))
         if max_val > 1e-8:
             saliency = saliency / max_val
         saliency = np.clip(saliency, 0.0, 1.0)
 
-        # Recompute band importance after Grad-CAM modulation, zeroing masked telephony bands
         band_importance: dict[str, float] = {}
         for idx, label in enumerate(band_labels):
             score = float(np.mean(saliency[idx])) if band_scores[label] > 0.0 else 0.0
@@ -249,6 +371,7 @@ class ExplainabilityEngine:
         explain_ms = (time.perf_counter() - t0) * 1000.0
         return {
             "method": method,
+            "artifact_mode": "onnx_int8_native" if self.onnx_session is not None else method,
             "telephony": telephony,
             "freq_bands_hz": band_labels,
             "band_importance": band_importance,

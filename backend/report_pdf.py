@@ -473,6 +473,51 @@ def build_forensic_pdf_bytes(report: dict[str, Any]) -> bytes:
     for l_i, line in enumerate(l3_lines):
         pdf.set_xy(PAGE_MARGIN_MM + 4.0, l3_y + 2.0 + l_i * 4.2)
         pdf.cell(CONTENT_WIDTH_MM - 8.0, 4.2, line)
-    pdf.set_xy(PAGE_MARGIN_MM, l3_y + l3_h + 2.0)
+    pdf.set_xy(PAGE_MARGIN_MM, l3_y + l3_h + 4.0)
+
+    # 8. Section 6: Provenance Attestation & Diagnostic Caveats (Always Explicitly Framed)
+    sec_num += 1
+    prov = report.get("provenance") if isinstance(report.get("provenance"), dict) else {}
+    prov_status = str(prov.get("status") or "unsigned")
+    prov_verified = bool(prov.get("verified"))
+    _section_heading(
+        pdf,
+        f"{sec_num}. Provenance Attestation & Diagnostic Caveats",
+        f"Status: {prov_status}",
+    )
+    _ensure_space(pdf, 28.0)
+
+    if prov_verified:
+        p_bg, p_bd, p_fg = GENUINE_BG, GENUINE_BD, GENUINE_FG
+        p_headline = f"Attestation Verified ({prov.get('algorithm', 'Ed25519+RS')}, key_id={prov.get('key_id', '-')}, RS repaired={prov.get('rs_errors_corrected', 0)}): "
+    elif prov_status == "unsigned":
+        p_bg, p_bd, p_fg = SLATE_50, SLATE_200, SLATE_600
+        p_headline = "Unsigned Audio Stream (no Ed25519 + Reed-Solomon envelope attached): "
+    else:
+        p_bg, p_bd, p_fg = SPOOF_BG, SPOOF_BD, SPOOF_FG
+        p_headline = f"Attestation Failed ({prov_status}): "
+
+    provenance_caveat = str(
+        prov.get("caveat")
+        or "Integrity & signer accountability ONLY: a valid Ed25519 + Reed-Solomon signature proves payload integrity and key-holder accountability; it does NOT prove semantic truthfulness, live presence, or immunity to resynthesis, voice conversion, or recapture."
+    )
+    diagnostic_caveat = str(
+        report.get("diagnostic_caveat")
+        or "Diagnostic / Probe Caveat: surface and output-level authenticity scores reflect observed input-output behavior only; they do not rule out internal representation drift, adversarial perturbation transferability, or covert-channel leakage."
+    )
+    caveat_block = f"{p_headline}{provenance_caveat}  |  {diagnostic_caveat}"
+
+    pdf.set_font("Helvetica", size=7.8)
+    cav_lines = _wrap_tokens(pdf, caveat_block, CONTENT_WIDTH_MM - 8.0, 4.0)
+    cav_h = max(13.0, len(cav_lines) * 4.0 + 4.0)
+    cav_y = pdf.get_y()
+    pdf.set_fill_color(*p_bg)
+    pdf.set_draw_color(*p_bd)
+    pdf.rect(PAGE_MARGIN_MM, cav_y, CONTENT_WIDTH_MM, cav_h, style="DF")
+    pdf.set_text_color(*p_fg)
+    for l_i, line in enumerate(cav_lines):
+        pdf.set_xy(PAGE_MARGIN_MM + 4.0, cav_y + 2.0 + l_i * 4.0)
+        pdf.cell(CONTENT_WIDTH_MM - 8.0, 4.0, line)
+    pdf.set_xy(PAGE_MARGIN_MM, cav_y + cav_h + 2.0)
 
     return bytes(pdf.output())

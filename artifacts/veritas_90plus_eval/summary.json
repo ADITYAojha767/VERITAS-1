@@ -1,0 +1,347 @@
+{
+  "artifact_version": "veritas_stage2_measured_v1",
+  "generated_at": "2027-01-01T13:05:43.430201+00:00",
+  "git_sha": "d6f9e52a352d75f4a9b5775dc005dd92dfb3f611",
+  "seeds": {
+    "eval_seed": 42,
+    "stress_seed": 42
+  },
+  "same_hardware_controlled": true,
+  "hardware_spec": {
+    "os": "Windows",
+    "os_release": "11",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "logical_cpus": 8,
+    "configured_threads": 1,
+    "python_version": "3.14.6",
+    "numpy_version": "2.5.5",
+    "onnxruntime_version": "1.32.0",
+    "ort_providers": ["AzureExecutionProvider", "CPUExecutionProvider"]
+  },
+  "calibration": {
+    "threshold": 0.511558,
+    "calibrated_genuine_max": 0.387,
+    "temperature": 0.9399,
+    "rms_silence_threshold": 0.008
+  },
+  "layer3_status": {
+    "mode": "acoustic_cadence_fallback",
+    "faster_whisper_installed": false,
+    "openai_whisper_installed": false,
+    "fallback_active": true,
+    "note": "No local Whisper ASR package installed; Layer 3 uses deterministic acoustic cadence fallback unless transcript_hint is provided."
+  },
+  "disjoint_split_verification": {
+    "speaker_disjoint": true,
+    "codec_disjoint": true,
+    "speaker_counts": {"train": 8, "val": 1, "test": 3},
+    "codecs": {
+      "train": ["mp3_64k", "pcm"],
+      "val": ["pcm"],
+      "test": ["opus_16k"]
+    },
+    "codec_overlap_train_val_vs_test": []
+  },
+  "clean_eval_summary": {
+    "n_labeled": 13,
+    "correct": 11,
+    "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+    "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"},
+    "silence_gate_summary": {"total_windows": 90, "active_windows": 90, "silence_gated_windows": 0},
+    "tandem_gate_summary": {
+      "triggers": 10,
+      "triggered_files": [
+        "edge_tts_demos/01_bank_otp_in_male.mp3",
+        "edge_tts_demos/01_bank_otp_in_male.wav",
+        "edge_tts_demos/02_account_alert_in_female.mp3",
+        "edge_tts_demos/02_account_alert_in_female.wav",
+        "edge_tts_demos/03_urgent_transfer_us_male.mp3",
+        "edge_tts_demos/03_urgent_transfer_us_male.wav",
+        "edge_tts_demos/04_it_support_us_female.mp3",
+        "edge_tts_demos/04_it_support_us_female.wav",
+        "edge_tts_demos/05_exec_impersonation_uk_male.mp3",
+        "edge_tts_demos/05_exec_impersonation_uk_male.wav"
+      ]
+    },
+    "fp32_vs_int8_same_hardware": {
+      "same_hardware_controlled": true,
+      "max_avg_risk_diff": 0.0007,
+      "agreement_rate": 1.0,
+      "mcnemar_test": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+      "int8_avg_latency_ms": 113.87,
+      "fp32_avg_latency_ms": 177.26,
+      "fp32_accuracy_wilson_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+      "fp32_accuracy_clopper_pearson_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"},
+      "int8_accuracy_wilson_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+      "int8_accuracy_clopper_pearson_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+    },
+    "total_eval_ms": 19947.2
+  },
+  "stress_summary": {
+    "n_conditions": 18,
+    "n_rows": 234,
+    "silence_gate_summary": {"total_windows": 1620, "active_windows": 1612, "silence_gated_windows": 8},
+    "tandem_gate_summary": {"triggers": 171},
+    "fp32_vs_int8_same_hardware": {
+      "same_hardware_controlled": true,
+      "conditions_compared": ["clean", "telephony"],
+      "n_pairs": 26,
+      "agreement_wilson_95_ci": {"rate": 1.0, "low": 0.871271, "high": 1.0, "confidence": 0.95, "method": "wilson"},
+      "agreement_clopper_pearson_95_ci": {"rate": 1.0, "low": 0.867725, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"},
+      "max_combined_risk_diff": 0.0007,
+      "mcnemar_test": {"n_pairs": 26, "both_positive_or_correct": 20, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 6, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+      "fp32_mean_latency_ms": 100.87,
+      "int8_mean_latency_ms": 105.25
+    },
+    "condition_summaries": [
+      {
+        "condition": "clean", "simulation_kind": "baseline", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.43, "mean_delta_from_clean": 0.0, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 98.27,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "telephony", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.434, "mean_delta_from_clean": 0.004, "active_windows": 88, "silence_gated_windows": 2, "tandem_triggers": 8, "mean_latency_ms": 112.23,
+        "label_retention_vs_clean": {"retained": 11, "total": 13, "wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 9, "a_only": 2, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 2, "chi2_continuity_corrected": 0.5, "exact_p_value": 0.5, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.692308, "low": 0.423693, "high": 0.873193, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.692308, "low": 0.385738, "high": 0.90908, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "noisy_15db", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.6491, "mean_delta_from_clean": 0.2191, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 12, "mean_latency_ms": 100.65,
+        "label_retention_vs_clean": {"retained": 11, "total": 13, "wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 10, "a_only": 1, "b_only": 1, "both_negative_or_wrong": 1, "discordant": 2, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "telephony_noisy_15db", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.5797, "mean_delta_from_clean": 0.1497, "active_windows": 88, "silence_gated_windows": 2, "tandem_triggers": 11, "mean_latency_ms": 171.65,
+        "label_retention_vs_clean": {"retained": 12, "total": 13, "wilson_95_ci": {"rate": 0.923077, "low": 0.66686, "high": 0.98629, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.923077, "low": 0.639703, "high": 0.998054, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 1, "both_negative_or_wrong": 1, "discordant": 1, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.923077, "low": 0.66686, "high": 0.98629, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.923077, "low": 0.639703, "high": 0.998054, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "mp3_64k", "simulation_kind": "real_ffmpeg", "codec_backend": "ffmpeg", "n_clips": 13,
+        "mean_risk": 0.4077, "mean_delta_from_clean": -0.0223, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 117.28,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "mp3_32k", "simulation_kind": "real_ffmpeg", "codec_backend": "ffmpeg", "n_clips": 13,
+        "mean_risk": 0.3993, "mean_delta_from_clean": -0.0307, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 96.32,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "aac_48k", "simulation_kind": "real_ffmpeg", "codec_backend": "ffmpeg", "n_clips": 13,
+        "mean_risk": 0.4458, "mean_delta_from_clean": 0.0157, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 102.04,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "ogg_vorbis_64k", "simulation_kind": "real_ffmpeg", "codec_backend": "ffmpeg", "n_clips": 13,
+        "mean_risk": 0.4233, "mean_delta_from_clean": -0.0067, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 164.79,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "opus_24k", "simulation_kind": "real_ffmpeg", "codec_backend": "ffmpeg", "n_clips": 13,
+        "mean_risk": 0.385, "mean_delta_from_clean": -0.045, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 100.77,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "opus_16k", "simulation_kind": "real_ffmpeg", "codec_backend": "ffmpeg", "n_clips": 13,
+        "mean_risk": 0.3746, "mean_delta_from_clean": -0.0554, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 185.92,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "resample_8k_to_16k", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.3706, "mean_delta_from_clean": -0.0594, "active_windows": 88, "silence_gated_windows": 2, "tandem_triggers": 7, "mean_latency_ms": 159.92,
+        "label_retention_vs_clean": {"retained": 10, "total": 13, "wilson_95_ci": {"rate": 0.769231, "low": 0.497436, "high": 0.918205, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.769231, "low": 0.461868, "high": 0.949619, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 8, "a_only": 3, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 3, "chi2_continuity_corrected": 1.333333, "exact_p_value": 0.25, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.615385, "low": 0.355229, "high": 0.822903, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.615385, "low": 0.315778, "high": 0.861421, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "resample_44k_to_16k", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.4352, "mean_delta_from_clean": 0.0052, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 112.74,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "loudness_norm_m23", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.4242, "mean_delta_from_clean": -0.0058, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 104.91,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "packet_loss_10pct", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.407, "mean_delta_from_clean": -0.023, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 92.64,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "reverb_rt60_400ms", "simulation_kind": "signal_channel", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.2982, "mean_delta_from_clean": -0.1318, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 7, "mean_latency_ms": 102.01,
+        "label_retention_vs_clean": {"retained": 10, "total": 13, "wilson_95_ci": {"rate": 0.769231, "low": 0.497436, "high": 0.918205, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.769231, "low": 0.461868, "high": 0.949619, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 8, "a_only": 3, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 3, "chi2_continuity_corrected": 1.333333, "exact_p_value": 0.25, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.615385, "low": 0.355229, "high": 0.822903, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.615385, "low": 0.315778, "high": 0.861421, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "enhance_dns64_sim", "simulation_kind": "simulated_enhancer", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.3739, "mean_delta_from_clean": -0.0561, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 8, "mean_latency_ms": 99.78,
+        "label_retention_vs_clean": {"retained": 11, "total": 13, "wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 9, "a_only": 2, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 2, "chi2_continuity_corrected": 0.5, "exact_p_value": 0.5, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.692308, "low": 0.423693, "high": 0.873193, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.692308, "low": 0.385738, "high": 0.90908, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "enhance_deepfilternet3_sim", "simulation_kind": "simulated_enhancer", "codec_backend": "none", "n_clips": 13,
+        "mean_risk": 0.4028, "mean_delta_from_clean": -0.0272, "active_windows": 90, "silence_gated_windows": 0, "tandem_triggers": 10, "mean_latency_ms": 100.1,
+        "label_retention_vs_clean": {"retained": 13, "total": 13, "wilson_95_ci": {"rate": 1.0, "low": 0.771905, "high": 1.0, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 1.0, "low": 0.752947, "high": 1.0, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 11, "a_only": 0, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 0, "chi2_continuity_corrected": 0.0, "exact_p_value": 1.0, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}
+      },
+      {
+        "condition": "transcode_chain_multi", "simulation_kind": "multi_gen_ffmpeg", "codec_backend": "ffmpeg+ffmpeg", "n_clips": 13,
+        "mean_risk": 0.3228, "mean_delta_from_clean": -0.1072, "active_windows": 88, "silence_gated_windows": 2, "tandem_triggers": 8, "mean_latency_ms": 96.13,
+        "label_retention_vs_clean": {"retained": 11, "total": 13, "wilson_95_ci": {"rate": 0.846154, "low": 0.577654, "high": 0.956742, "confidence": 0.95, "method": "wilson"}, "clopper_pearson_95_ci": {"rate": 0.846154, "low": 0.545529, "high": 0.980793, "confidence": 0.95, "method": "clopper_pearson"}},
+        "mcnemar_vs_clean": {"n_pairs": 13, "both_positive_or_correct": 9, "a_only": 2, "b_only": 0, "both_negative_or_wrong": 2, "discordant": 2, "chi2_continuity_corrected": 0.5, "exact_p_value": 0.5, "significant_at_0_05": false},
+        "accuracy_wilson_95_ci": {"rate": 0.692308, "low": 0.423693, "high": 0.873193, "confidence": 0.95, "method": "wilson"},
+        "accuracy_clopper_pearson_95_ci": {"rate": 0.692308, "low": 0.385738, "high": 0.90908, "confidence": 0.95, "method": "clopper_pearson"}
+      }
+    ]
+  },
+  "verification": {
+    "pytest_passed": 46,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_subtests_passed": 33,
+    "js_syntax_checks": {
+      "frontend/app.js": "passed",
+      "frontend/report.js": "passed"
+    },
+    "command": "NO_PROXY=127.0.0.1,localhost .\\.venv\\Scripts\\python.exe -m pytest -v -p no:cacheprovider"
+  },
+  "stage3_benchmark": {
+    "seed": 42,
+    "threads": 1,
+    "use_ffmpeg": true,
+    "production_artifacts_preserved": true,
+    "finetune": {
+      "best_epoch": 2,
+      "train_replay_windows": 4000,
+      "train_augmented_windows": 1185,
+      "train_total_windows": 5185,
+      "train_speaker_groups": 34,
+      "val_speaker_groups": 12,
+      "test_speaker_groups": 8,
+      "train_conditions": ["clean", "telephony", "reverb_rt60_400ms", "mp3_32k", "transcode_chain_multi"],
+      "calibrated_temp_combined": 1.5764,
+      "calibrated_threshold_combined": 0.803892,
+      "val_clean_acc_at_calibrated": 0.8865,
+      "val_clean_auc": 0.956474,
+      "val_clean_eer": 0.115,
+      "val_aug_acc_at_calibrated": 0.949013,
+      "val_aug_auc": 0.98055,
+      "val_aug_eer": 0.071615
+    },
+    "held_out_2000_clips": {
+      "n_items": 2000,
+      "n_windows": 3523,
+      "baseline_fp32_acc": 0.8815,
+      "baseline_int8_acc": 0.881,
+      "baseline_int8_wilson_95": [0.866074, 0.894465],
+      "baseline_int8_auc": 0.953754,
+      "baseline_fp32_int8_agreement": 0.9995,
+      "baseline_fp32_int8_mcnemar_p": 1.0,
+      "finetuned_fp32_acc": 0.907,
+      "finetuned_int8_acc": 0.906,
+      "finetuned_int8_wilson_95": [0.892421, 0.918023],
+      "finetuned_int8_auc": 0.966141,
+      "finetuned_int8_eer": 0.094,
+      "finetuned_fp32_int8_agreement": 0.999,
+      "finetuned_fp32_int8_mcnemar_p": 0.5,
+      "mcnemar_baseline_vs_finetuned_int8_p": 0.000239
+    },
+    "held_out_raw_unseen_codec_540": {
+      "n_items": 540,
+      "n_source_clips": 23,
+      "n_source_groups": 8,
+      "conditions": ["aac_48k", "ogg_vorbis_64k", "opus_24k", "packet_loss_10pct", "enhance_deepfilternet3_sim"],
+      "baseline_fp32_acc": 0.914815,
+      "baseline_int8_acc": 0.916667,
+      "baseline_fp32_int8_agreement": 0.998148,
+      "baseline_fp32_int8_mcnemar_p": 1.0,
+      "finetuned_fp32_acc": 0.933333,
+      "finetuned_int8_acc": 0.933333,
+      "finetuned_int8_wilson_95": [0.909086, 0.951459],
+      "finetuned_int8_auc": 0.984308,
+      "finetuned_fp32_int8_agreement": 1.0,
+      "finetuned_fp32_int8_mcnemar_p": 1.0,
+      "mcnemar_baseline_vs_finetuned_int8_p": 0.175465
+    },
+    "held_out_raw_full_8cond_864": {
+      "n_items": 864,
+      "n_source_clips": 23,
+      "n_source_groups": 8,
+      "baseline_fp32_acc": 0.90625,
+      "baseline_int8_acc": 0.907407,
+      "finetuned_fp32_acc": 0.940972,
+      "finetuned_int8_acc": 0.939815,
+      "finetuned_int8_wilson_95": [0.921925, 0.95381],
+      "finetuned_int8_auc": 0.983232,
+      "finetuned_int8_eer": 0.054601,
+      "finetuned_fp32_int8_agreement": 0.998843,
+      "finetuned_fp32_int8_mcnemar_p": 1.0,
+      "mcnemar_baseline_vs_finetuned_int8_p": 0.000394,
+      "per_condition_int8": {
+        "telephony": {"baseline": 0.907407, "finetuned": 0.953704, "mcnemar_p": 0.125},
+        "reverb_rt60_400ms": {"baseline": 0.898148, "finetuned": 0.953704, "mcnemar_p": 0.070312},
+        "transcode_chain_multi": {"baseline": 0.87037, "finetuned": 0.944444, "mcnemar_p": 0.021484}
+      }
+    },
+    "layer3_telemetry": {
+      "endpoint": "/api/challenge/stats",
+      "faster_whisper_installed": false,
+      "openai_whisper_installed": false,
+      "fallback_rate_measured": 1.0,
+      "asr_rate_measured": 0.0,
+      "note": "ChallengeManager and /api/challenge/stats log fallback vs. ASR rates separately; faster_whisper path unit-tested via simulated model."
+    }
+  },
+  "caveats": {
+    "provenance_integrity_only": "Optional Ed25519 + Reed-Solomon provenance signatures prove transport/byte integrity and signer accountability ONLY; they do NOT prove semantic truthfulness, liveness, or immunity to neural resynthesis, voice conversion, or acoustic recapture.",
+    "gray_box_probe_caveat": "Surface/output-level spoof scores, RMS/tandem gates, and occlusion saliency attributions do not rule out internal representation drift or covert-channel leakage.",
+    "simulation_disclaimer": "Rows tagged simulation_kind='simulated_dsp' or 'simulated_enhancer' use deterministic DSP approximations (not neural DNS64/DeepFilterNet3 weights); rows tagged 'real_ffmpeg' or 'multi_gen_ffmpeg' ran actual ffmpeg 9.1 encoders."
+  }
+}

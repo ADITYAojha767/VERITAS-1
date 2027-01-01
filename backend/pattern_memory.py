@@ -594,7 +594,6 @@ class PatternMemoryStore:
 
     def _save_analysis_cache_locked(self) -> None:
         self._prune_cache_locked()
-        self.config.store_path.parent.mkdir(parents=True, exist_ok=True)
         items = [
             {
                 "analysis_id": entry.analysis_id,
@@ -611,10 +610,18 @@ class PatternMemoryStore:
             for entry in self._analysis_cache.values()
         ]
         payload = {"version": 1, "updated_at": datetime.now(timezone.utc).isoformat(), "analyses": items}
-        tmp_path = self._cache_path.with_suffix(".json.tmp")
-        tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        tmp_path.replace(self._cache_path)
-        self._last_cache_persist_ts = time.monotonic()
+        tmp_path = self._cache_path.with_name(f".{self._cache_path.stem}_{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            self.config.store_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            tmp_path.replace(self._cache_path)
+            self._last_cache_persist_ts = time.monotonic()
+        except OSError as exc:
+            logger.warning("Failed to persist analysis cache to %s: %s", self._cache_path, exc)
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def _save_locked(self) -> None:
         self.config.store_path.parent.mkdir(parents=True, exist_ok=True)
@@ -624,9 +631,16 @@ class PatternMemoryStore:
             "accurate_confirmations": self._accurate_confirmations,
             "patterns": self._patterns,
         }
-        tmp_path = self.config.store_path.with_suffix(".json.tmp")
-        tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        tmp_path.replace(self.config.store_path)
+        tmp_path = self.config.store_path.with_name(f".{self.config.store_path.stem}_{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            tmp_path.replace(self.config.store_path)
+        except OSError as exc:
+            logger.warning("Failed to persist patterns to %s: %s", self.config.store_path, exc)
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def cache_analysis(
         self,
